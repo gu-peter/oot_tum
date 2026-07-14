@@ -92,8 +92,8 @@ module noc_shell_ofdm_tx_sl #(
   output wire               axis_data_clk,
   output wire               axis_data_rst,
   // Data Stream to User Logic: txPayload
-  output wire [32*1-1:0]     m_txPayload_axis_tdata,
-  output wire [1-1:0]        m_txPayload_axis_tkeep,
+  output wire [32*4-1:0]     m_txPayload_axis_tdata,
+  output wire [4-1:0]        m_txPayload_axis_tkeep,
   output wire                m_txPayload_axis_tlast,
   output wire                m_txPayload_axis_tvalid,
   input  wire                m_txPayload_axis_tready,
@@ -103,8 +103,8 @@ module noc_shell_ofdm_tx_sl #(
   output wire                m_txPayload_axis_teov,
   output wire                m_txPayload_axis_teob,
   // Data Stream from User Logic: txData
-  input  wire [32*1-1:0]     s_txData_axis_tdata,
-  input  wire [1-1:0]        s_txData_axis_tkeep,
+  input  wire [32*4-1:0]     s_txData_axis_tdata,
+  input  wire [4-1:0]        s_txData_axis_tkeep,
   input  wire                s_txData_axis_tlast,
   input  wire                s_txData_axis_tvalid,
   output wire                s_txData_axis_tready,
@@ -247,10 +247,22 @@ module noc_shell_ofdm_tx_sl #(
   chdr_to_axis_data #(
     .CHDR_W         (CHDR_W),
     .ITEM_W         (32),
-    .NIPC           (1),
+    .NIPC           (4),
     .SYNC_CLKS      (0),
     .INFO_FIFO_SIZE ($clog2(32)),
-    .PYLD_FIFO_SIZE ($clog2(32))
+    // Deep input payload buffer. Keeps the OFDM core's 1-frame internal payload
+    // FIFO_tx topped up so the frame-gating FSM never has to stall run_frame at a
+    // frame boundary. A stall forces the modulator's ~1113-cycle pipeline to
+    // refill, which drops the output duty to ~0.875 and starves the 250 MHz
+    // radio. Held continuous, the modulator streams 100% duty and the core
+    // sustains 250 Msps with no clock bump. Depth 32768 CHDR words ~= 8 ms of
+    // payload. NOTE: with the in-FPGA payload_loop (REG_LOOP_ENABLE) the host stops
+    // feeding after the one-frame capture, so this FIFO_tx only needs to hold the
+    // initial frame; 32768 is ample and also serves the non-loop pass-through mode.
+    // (A much deeper FIFO_tx was tried to ride out Python feed jitter in pure
+    // streaming mode but it did not help on HW -- see memory ofdm-rx-sl-lock-window
+    // -- so payload_loop is the gap-free path instead.)
+    .PYLD_FIFO_SIZE ($clog2(4096))
   ) chdr_to_axis_data_in_txPayload (
     .axis_chdr_clk      (rfnoc_chdr_clk),
     .axis_chdr_rst      (rfnoc_chdr_rst),
@@ -283,7 +295,7 @@ module noc_shell_ofdm_tx_sl #(
   axis_data_to_chdr #(
     .CHDR_W          (CHDR_W),
     .ITEM_W          (32),
-    .NIPC            (1),
+    .NIPC            (4),
     .SYNC_CLKS       (0),
     .INFO_FIFO_SIZE  ($clog2(32)),
     .PYLD_FIFO_SIZE  ($clog2(32)),

@@ -29,7 +29,7 @@
 
 module noc_shell_ofdm_rx_sl #(
   parameter [9:0] THIS_PORTID     = 10'd0,
-  parameter       CHDR_W          = 64,
+  parameter       CHDR_W          = 128,
   parameter [5:0] CTRL_CLK_IDX    = 6'h3F,
   parameter [5:0] TB_CLK_IDX      = 6'h3F,
   parameter [5:0] MTU             = 10
@@ -92,8 +92,8 @@ module noc_shell_ofdm_rx_sl #(
   output wire               axis_data_clk,
   output wire               axis_data_rst,
   // Data Stream to User Logic: in
-  output wire [32*1-1:0]    m_in_axis_tdata,
-  output wire [1-1:0]       m_in_axis_tkeep,
+  output wire [32*4-1:0]    m_in_axis_tdata,
+  output wire [4-1:0]       m_in_axis_tkeep,
   output wire               m_in_axis_tlast,
   output wire               m_in_axis_tvalid,
   input  wire               m_in_axis_tready,
@@ -103,8 +103,8 @@ module noc_shell_ofdm_rx_sl #(
   output wire               m_in_axis_teov,
   output wire               m_in_axis_teob,
   // Data Stream from User Logic: out
-  input  wire [32*1-1:0]    s_out_axis_tdata,
-  input  wire [0:0]         s_out_axis_tkeep,
+  input  wire [32*4-1:0]    s_out_axis_tdata,
+  input  wire [3:0]         s_out_axis_tkeep,
   input  wire               s_out_axis_tlast,
   input  wire               s_out_axis_tvalid,
   output wire               s_out_axis_tready,
@@ -246,13 +246,19 @@ module noc_shell_ofdm_rx_sl #(
   // Input Data Paths
   //---------------------
 
+  // The deep burst-absorption FIFO no longer lives here: a single 32768-word
+  // BRAM FIFO's read path (120+ cascaded RAMB36 into one output register)
+  // failed timing at 250 MHz in the txrx image. The burst buffer is now TWO
+  // cascaded 16384-word FIFOs in rfnoc_block_ofdm_rx_sl.sv (same capacity,
+  // half the read-mux depth per stage plus a registered stage boundary).
+  // The info FIFO still covers one entry per packet of a buffered burst.
   chdr_to_axis_data #(
     .CHDR_W         (CHDR_W),
     .ITEM_W         (32),
-    .NIPC           (1),
+    .NIPC           (4),
     .SYNC_CLKS      (0),
-    .INFO_FIFO_SIZE ($clog2(32)),
-    .PYLD_FIFO_SIZE ($clog2(32))
+    .INFO_FIFO_SIZE ($clog2(512)),
+    .PYLD_FIFO_SIZE ($clog2(512))
   ) chdr_to_axis_data_in_in (
     .axis_chdr_clk      (rfnoc_chdr_clk),
     .axis_chdr_rst      (rfnoc_chdr_rst),
@@ -285,7 +291,7 @@ module noc_shell_ofdm_rx_sl #(
   axis_data_to_chdr #(
     .CHDR_W          (CHDR_W),
     .ITEM_W          (32),
-    .NIPC            (1),
+    .NIPC            (4),
     .SYNC_CLKS       (0),
     .INFO_FIFO_SIZE  ($clog2(32)),
     .PYLD_FIFO_SIZE  ($clog2(32)),

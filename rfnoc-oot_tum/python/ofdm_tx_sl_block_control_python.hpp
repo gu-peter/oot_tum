@@ -20,6 +20,9 @@ void export_ofdm_tx_sl_block_control(py::module& m)
         .def("get_tx_payload_ready", &ofdm_tx_sl_block_control::get_tx_payload_ready)
         .def("set_enable", &ofdm_tx_sl_block_control::set_enable, py::arg("enable"))
         .def("get_enable", &ofdm_tx_sl_block_control::get_enable)
+        .def("set_loop_enable", &ofdm_tx_sl_block_control::set_loop_enable, py::arg("enable"))
+        .def("get_loop_enable", &ofdm_tx_sl_block_control::get_loop_enable)
+        .def("get_loop_captured", &ofdm_tx_sl_block_control::get_loop_captured)
 
         ;
 }

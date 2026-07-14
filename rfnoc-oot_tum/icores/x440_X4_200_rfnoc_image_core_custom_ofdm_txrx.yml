@@ -27,12 +27,14 @@ parameters:
 # radio0/radio1 io_ports are fixed-width buses for all 4 RF channels). Every
 # channel needs a stream endpoint so its CHDR ports are connected.
 #
-# This combined transceiver image places BOTH OFDM blocks on RF A:0 (radio0.0):
-#   ep0.out0 -> ofdm_tx_sl0 -> radio0.in_0   (host payload -> modulated waveform)
-#   radio0.out_0 -> ofdm_rx_sl0 -> ep0.in0   (captured waveform -> recovered bits)
-# With the radio digital loopback (poke 0x1000) the modulated waveform feeds
-# straight back into the receiver, so a single host streamer pair on ep0 drives
-# the full OFDM TX->RX chain (modulate, sync, demodulate, bit reconstruction).
+# This combined transceiver image SPLITS TX and RX across the two radio blocks,
+# and gives RX its own dedicated stream endpoint (ep2):
+#   TX on RF A:0 (radio0.0):  ep0.out0 -> ofdm_tx_sl0 -> radio0.in_0
+#   RX on RF B:0 (radio1.0):  radio1.out_0 -> ofdm_rx_sl0 -> ep2.in0 (host)
+# Rationale (HW pre-test, 2026-06-27): with TX and RX on the SAME radio0 the
+# continuous RX-to-host drain starved the ofdm_tx->radio0 path (TX underflow ->
+# the one-shot receiver slipped). Moving RX to radio1 (separate RFDC tile) cut TX
+# underflows ~15x. Connect a physical RF cable A:0 (TX/RX0) -> B:0 (RX0).
 # ep0 buff_size raised to 524288 bytes so the full ofdm_tx warmup/waveform burst
 # fits in the FPGA EP buffer before tx_time fires -- avoids live-feed underflows.
 stream_endpoints:
@@ -44,10 +46,10 @@ stream_endpoints:
     ctrl: False
     data: True
     buff_size_bytes: 262144
-  ep2:                                  # RF A:2 — direct radio path
-    ctrl: False
+  ep2:                                  # RX recovered-bits OUT (ofdm_rx -> host),
+    ctrl: True                          # dedicated SEP w/ its own ctrl entry point
     data: True
-    buff_size_bytes: 262144
+    buff_size_bytes: 524288
   ep3:                                  # RF A:3 — direct radio path
     ctrl: False
     data: True
@@ -103,19 +105,25 @@ connections:
   # RF A:0 TX: host -> ofdm_tx -> radio0 TX
   - { srcblk: ep0,         srcport: out0,   dstblk: ofdm_tx_sl0, dstport: txPayload }
   - { srcblk: ofdm_tx_sl0, srcport: txData, dstblk: radio0,      dstport: in_0      }
-  # RF A:0 RX: radio0 RX -> ofdm_rx -> host
-  - { srcblk: radio0,      srcport: out_0,  dstblk: ofdm_rx_sl0, dstport: in_0      }
-  - { srcblk: ofdm_rx_sl0, srcport: out_0,  dstblk: ep0,         dstport: in0       }
+  # RF B:0 RX: radio1 RX -> ofdm_rx -> host  (RX moved off radio0 to a SEPARATE radio
+  # block / RFDC tile so the continuous RX-to-host drain no longer starves the
+  # ofdm_tx->radio0 TX path -- HW pre-test showed this cuts TX underflows ~15x.)
+  - { srcblk: radio1,      srcport: out_0,  dstblk: ofdm_rx_sl0, dstport: in_0      }
+  - { srcblk: ofdm_rx_sl0, srcport: out_0,  dstblk: ep2,         dstport: in0       }
   # RF A:1..3: direct radio path (no OFDM processing)
   - { srcblk: ep1,    srcport: out0,  dstblk: radio0, dstport: in_1 }
   - { srcblk: radio0, srcport: out_1, dstblk: ep1,    dstport: in0  }
+  # ep2.in0 now carries ofdm_rx -> host (above); the freed radio0.out_2 (RF A:2 RX)
+  # goes to the now-spare ep0.in0 so every radio CHDR port stays connected.
   - { srcblk: ep2,    srcport: out0,  dstblk: radio0, dstport: in_2 }
-  - { srcblk: radio0, srcport: out_2, dstblk: ep2,    dstport: in0  }
+  - { srcblk: radio0, srcport: out_2, dstblk: ep0,    dstport: in0  }
   - { srcblk: ep3,    srcport: out0,  dstblk: radio0, dstport: in_3 }
   - { srcblk: radio0, srcport: out_3, dstblk: ep3,    dstport: in0  }
-  # RF B:0..3: direct radio path (no OFDM processing)
+  # RF B:0..3: direct radio path (no OFDM processing). NOTE: radio1.out_0 (RF B:0 RX)
+  # is consumed by ofdm_rx above; ep4 instead carries the now-freed radio0.out_0
+  # (RF A:0 RX) to the host so every radio CHDR port stays connected.
   - { srcblk: ep4,    srcport: out0,  dstblk: radio1, dstport: in_0 }
-  - { srcblk: radio1, srcport: out_0, dstblk: ep4,    dstport: in0  }
+  - { srcblk: radio0, srcport: out_0, dstblk: ep4,    dstport: in0  }
   - { srcblk: ep5,    srcport: out0,  dstblk: radio1, dstport: in_1 }
   - { srcblk: radio1, srcport: out_1, dstblk: ep5,    dstport: in0  }
   - { srcblk: ep6,    srcport: out0,  dstblk: radio1, dstport: in_2 }
@@ -128,6 +136,12 @@ connections:
 # A list of all clock domain connections in design
 # ------------------------------------------------
 clk_domains:
+  # Each OFDM block gets the 266.667 MHz BSP 'ce' clock; the ~251 MHz data-path
+  # clock 'ce_250' is generated INSIDE each block by its MMCM (same source as ce,
+  # run slightly faster than the 250 MHz radio so the core stays ahead of the DAC/
+  # ADC and flow control paces it -> no underflow/overflow). ce_250 is a block
+  # output, so no clk_domain connection for it. (Routing the radio clock into the
+  # blocks corrupts the core's ce<->ce_250 gearbox -- verified garbage output.)
   - { srcblk: _device_, srcport: ce, dstblk: ofdm_tx_sl0, dstport: ce }
   - { srcblk: _device_, srcport: ce, dstblk: ofdm_rx_sl0, dstport: ce }
   # Other clock domains are inherited from YAML include files

@@ -47,7 +47,7 @@ module rfnoc_block_ofdm_rx_sl_tb;
 
   localparam [31:0] NOC_ID          = 32'h23AB3958;
   localparam [ 9:0] THIS_PORTID     = 10'h123;
-  localparam int    CHDR_W          = 64;    // CHDR size in bits
+  localparam int    CHDR_W          = 128;   // CHDR size in bits
   localparam int    MTU             = 10;    // Log2 of max transmission unit in CHDR words
   localparam int    NUM_PORTS_I     = 1;
   localparam int    NUM_PORTS_O     = 1;
@@ -73,10 +73,10 @@ module rfnoc_block_ofdm_rx_sl_tb;
   localparam int    REG_PEAK_COUNT_ADDR       = 'h18;  // RO: peakInfoValid strobe count
 
   // Frame geometry (mirrors the TX block / golden vectors).
-  localparam int    NUM_TX_SAMPS    = 4560;   // QPSK dibits (20*228) per frame
-  localparam int    NUM_RX_SAMPS    = 8960;   // sc16 waveform samples per frame (28*320)
+  localparam int    NUM_TX_SAMPS    = 29700;  // QPSK dibits (9*3300) per 4096-core frame
+  localparam int    NUM_RX_SAMPS    = 61264;  // sc16 waveform samples per frame (14*4376)
   localparam int    DIBITS_PER_WORD = 16;     // dibits packed per 32-bit item
-  localparam int    WORDS_PER_FRAME = NUM_TX_SAMPS / DIBITS_PER_WORD;  // 285
+  localparam int    WORDS_PER_FRAME = NUM_TX_SAMPS / DIBITS_PER_WORD;  // 1856
 
   // Golden-reference files (live next to this testbench; xsim's run dir is deep
   // inside the Vivado sim project, so use an absolute path).
@@ -89,8 +89,8 @@ module rfnoc_block_ofdm_rx_sl_tb;
   // settle (the radio sees noise/zeros before the waveform on hardware), then
   // the golden waveform is tiled N_WAVE_REPEAT times so the synchronizer has
   // several frames to lock on and emit clean payload for the later ones.
-  localparam int    GUARD_SAMPS    = 2048;
-  localparam int    N_WAVE_REPEAT  = 6;
+  localparam int    GUARD_SAMPS    = 8192;   // >= wrapper WARMUP_SAMPS (5120) + decimated-sync fill
+  localparam int    N_WAVE_REPEAT  = 3;      // enough to lock + emit a clean frame (big 4096 frames)
   // How many recovered frames of payload to capture and search for a match.
   localparam int    N_CAP_FRAMES   = 2;
   localparam int    CAP_WORDS      = N_CAP_FRAMES * WORDS_PER_FRAME;
@@ -244,6 +244,238 @@ module rfnoc_block_ofdm_rx_sl_tb;
                   "One or more framework clocks is not toggling");
   end
 
+  // DIAG: did the golden waveform reach the core, and did the front end warm up?
+  // core_enb counts input samples the core consumed; warmed_up/start_gated show
+  // whether sync was ever armed. Distinguishes "input never reached core" (feed/
+  // input-path bug) from "input reached core but never synced" (core regression).
+  longint dbg_enb_cnt = 0;
+  always @(posedge dut.axis_data_clk) if (dut.core_enb) dbg_enb_cnt++;
+
+  // DIAG2: probe the timing synchronizer internals to see WHERE sync dies.
+  //   decim_cnt  : valid samples out of Sync_Decimation (decimated front end alive?)
+  //   corrv_cnt  : valid samples through the Thresholded_Correlator
+  //   max_corr/thr: peak running correlation vs threshold (ufix32_En24)
+  //   thrx_cnt   : cycles correlation exceeded threshold (CP structure detected?)
+  //   strobe_cnt : Windowed_Peak_Finder strobes (a located peak)
+  `define TCORR dut.ofdm_receiver_i.u_Synchronization.u_Timing_Offset.u_Thresholded_Correlator
+  longint dbg_startin_cnt = 0, dbg_startdel_cnt = 0, dbg_gt_cnt = 0, dbg_rawv_cnt = 0;
+  logic [31:0] dbg_max_corr = 0, dbg_max_rawthr = 0;
+  // Amplitude probes: |I| at the core input (proves the wrapper delivers real
+  // sample values) and |re| at the sync correlator input (proves the decimated
+  // front end delivers real values). Distinguishes zero/corrupt data from
+  // too-small data.
+  logic signed [15:0] dbg_core_i, dbg_sync_re;
+  int dbg_max_core = 0, dbg_max_sync = 0;
+  always @(posedge dut.axis_data_clk) begin
+    if (`TCORR.start)                                 dbg_startin_cnt++;
+    if (`TCORR.Unit_Delay_Enabled_Synchronous_out1)   dbg_startdel_cnt++;
+    if (`TCORR.GreaterThan_out1)                       dbg_gt_cnt++;
+    if (`TCORR.Correlator_dataOut > dbg_max_corr)      dbg_max_corr   <= `TCORR.Correlator_dataOut;
+    if (`TCORR.Threshold_validOut) begin
+      dbg_rawv_cnt++;
+      if (`TCORR.Threshold_dataOut > dbg_max_rawthr)   dbg_max_rawthr <= `TCORR.Threshold_dataOut;
+    end
+    if (dut.core_enb) begin
+      dbg_core_i = dut.rx_pair0_tdata[31:16];   // SSR-2: lane 0 of the pair
+      if ((dbg_core_i < 0 ? -dbg_core_i : dbg_core_i) > dbg_max_core)
+        dbg_max_core <= (dbg_core_i < 0 ? -dbg_core_i : dbg_core_i);
+    end
+    if (`TCORR.validIn) begin
+      dbg_sync_re = `TCORR.dataIn_re;
+      if ((dbg_sync_re < 0 ? -dbg_sync_re : dbg_sync_re) > dbg_max_sync)
+        dbg_max_sync <= (dbg_sync_re < 0 ? -dbg_sync_re : dbg_sync_re);
+    end
+  end
+
+  // X-POISONING WORKAROUND (xsim only): the decimation FIR's unreset DSP
+  // pipeline regs emit X for the first cycles after reset release; |x|^2 of
+  // that X enters the threshold MovingAverage's RECURSIVE accumulator and, in
+  // 4-state sim, never leaves (acc <= acc + in - delayed). On hardware these
+  // regs power up 0, so this is purely a sim artifact. Force the accumulator
+  // to 0 permanently: the threshold then sits at its applyLowerLimit hard
+  // floor, exactly like the hardware threshold after a long all-zeros run --
+  // detection still requires correlation > floor, and the whole strobe /
+  // Windowed_Peak_Finder / Timing_Track chain stays real.
+  `define MAVG `TCORR.u_Threshold.u_MovingAverage
+  // Same artifact, second instance: the CP frequency estimator's Sliding_Sum
+  // is the same recursive accumulator (Delay2_reg <= Delay10 + Delay2). Its
+  // startup X poisons fOffset forever, and Synchronize rotates ALL payload
+  // data by that X -> every recovered bit reads X (BER 1.0 with !==). On
+  // hardware the regs power up 0.
+  // SSR-2: the accumulators are per-lane 2-element arrays -- force BOTH lanes.
+  `define SSUM dut.ofdm_receiver_i.u_Synchronization.u_Frequency_Offset.u_Cyclic_Prefix_Correlation.u_Sliding_Sum
+  initial begin
+    force `MAVG.Synchronous_Enabled_Unit_Delay_out1 = 44'd0;
+    force `MAVG.Delay12_out1                        = 44'd0;
+    force `SSUM.Delay2_reg_re[0]                    = 40'sd0;
+    force `SSUM.Delay2_reg_re[1]                    = 40'sd0;
+    force `SSUM.Delay2_reg_im[0]                    = 40'sd0;
+    force `SSUM.Delay2_reg_im[1]                    = 40'sd0;
+    force `SSUM.Delay2_bypass_delay_re[0]           = 40'sd0;
+    force `SSUM.Delay2_bypass_delay_re[1]           = 40'sd0;
+    force `SSUM.Delay2_bypass_delay_im[0]           = 40'sd0;
+    force `SSUM.Delay2_bypass_delay_im[1]           = 40'sd0;
+    // Hold the accumulators clean only while the front end flushes its
+    // startup X's (well inside the all-zero guard), then RELEASE so the
+    // threshold / CP correlation adapt for real from frame 1 onward --
+    // reproduces the hardware's true behavior across the burst gaps.
+    // Wait past the FIR X-flush AND the 280-deep delay-line recycles
+    // (X entries exit by ~decimated sample 330 = ~5300 full-rate samples).
+    // SSR-2: one enabled tick = one PAIR, so 7000 samples = 3500 ticks
+    // (still inside the 8192-sample = 4096-tick all-zero guard).
+    wait (dbg_enb_cnt > 3500);
+    release `MAVG.Synchronous_Enabled_Unit_Delay_out1;
+    release `MAVG.Delay12_out1;
+    release `SSUM.Delay2_reg_re[0];
+    release `SSUM.Delay2_reg_re[1];
+    release `SSUM.Delay2_reg_im[0];
+    release `SSUM.Delay2_reg_im[1];
+    release `SSUM.Delay2_bypass_delay_re[0];
+    release `SSUM.Delay2_bypass_delay_re[1];
+    release `SSUM.Delay2_bypass_delay_im[0];
+    release `SSUM.Delay2_bypass_delay_im[1];
+    $display("MAVG+SSUM forces released at enb=%0d pairs (adaptive from here)", dbg_enb_cnt);
+  end
+
+  // X-probes: report (bounded) if X ever reaches the latched fOffset or the
+  // packed payload output -- pinpoints any remaining X-poisoning source.
+  int dbg_xpay = 0, dbg_xfoff = 0;
+  always @(posedge dut.axis_data_clk) begin
+    if (dut.core_enb) begin
+      if (dut.ofdm_receiver_i.peakInfoValid
+          && $isunknown(dut.ofdm_receiver_i.peakInfo_fOffset) && dbg_xfoff < 5) begin
+        dbg_xfoff++;
+        $display("XPROBE @%0t enb=%0d: peakInfo_fOffset has X", $time, dbg_enb_cnt);
+      end
+      if (dut.rxPayloadValid
+          && $isunknown({dut.rxPayload_re, dut.rxPayload_im}) && dbg_xpay < 5) begin
+        dbg_xpay++;
+        $display("XPROBE @%0t enb=%0d: rxPayload word has X", $time, dbg_enb_cnt);
+      end
+    end
+  end
+
+  // STAGE DUMPS (SSR2 bring-up): write every valid pair at four stage
+  // boundaries to files for offline comparison against the Simulink golden
+  // checkpoints (ssr2_golden_checkpoints.mat). One line per valid tick:
+  // "re0 im0 re1 im1" (signed decimal). Localizes any model-vs-RTL divergence.
+  localparam string DUMP_DIR =
+    "/tmp/claude-1001/-home-peter-git-ofdm-de-modulation-and-channel-estimation-IntroductionToCustomOFDMExample/4792ee8e-643f-453d-9564-dced1c4065e3/scratchpad/";
+  int fd_sync, fd_tc, fd_dem, fd_eq, fd_ref, fd_fft, fd_ffti, fd_hest;
+  longint n_sync = 0, n_tc = 0, n_dem = 0, n_eq = 0, n_ref = 0;
+  longint n_fftin = 0, n_fftout = 0, n_hest = 0;
+  `define ORX  dut.ofdm_receiver_i
+  `define CEST dut.ofdm_receiver_i.u_Channel_Estimation_and_Equalization.u_Channel_Estimation
+  initial begin
+    fd_sync = $fopen({DUMP_DIR, "rtl_syncout.txt"},  "w");
+    fd_tc   = $fopen({DUMP_DIR, "rtl_tcout.txt"},    "w");
+    fd_dem  = $fopen({DUMP_DIR, "rtl_demodout.txt"}, "w");
+    fd_eq   = $fopen({DUMP_DIR, "rtl_eqdata.txt"},   "w");
+    fd_ref  = $fopen({DUMP_DIR, "rtl_refsyms.txt"},  "w");
+    fd_fft  = $fopen({DUMP_DIR, "rtl_fftout.txt"},   "w");
+    fd_ffti = $fopen({DUMP_DIR, "rtl_fftin.txt"},    "w");
+    fd_hest = $fopen({DUMP_DIR, "rtl_hest.txt"},     "w");
+  end
+  always @(posedge dut.axis_data_clk) begin
+    if (dut.core_enb) begin
+      if (`ORX.u_Synchronization.validOut) begin
+        n_sync++;
+        if (fd_sync != 0) $fdisplay(fd_sync, "%0d %0d %0d %0d",
+          `ORX.u_Synchronization.dataOut_re[0], `ORX.u_Synchronization.dataOut_im[0],
+          `ORX.u_Synchronization.dataOut_re[1], `ORX.u_Synchronization.dataOut_im[1]);
+      end
+      if (`ORX.u_OFDM_Demodulation.Timing_Control_validOut) begin
+        n_tc++;
+        if (fd_tc != 0) $fdisplay(fd_tc, "%0d %0d %0d %0d",
+          `ORX.u_OFDM_Demodulation.Timing_Control_dataOut_re[0],
+          `ORX.u_OFDM_Demodulation.Timing_Control_dataOut_im[0],
+          `ORX.u_OFDM_Demodulation.Timing_Control_dataOut_re[1],
+          `ORX.u_OFDM_Demodulation.Timing_Control_dataOut_im[1]);
+      end
+      // FFT boundary probes (SSR2 bring-up): input-gate vs output-valid pair
+      // counts, plus the raw FFT output stream (pre-guardGate).
+      if (`ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.fftValid) begin
+        n_fftin++;
+        if (fd_ffti != 0 && n_fftin <= 4400)
+          $fdisplay(fd_ffti, "%0d %0d %0d %0d %0d",
+            n_fftin,
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.OddNegate_out1_re[0],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.OddNegate_out1_im[0],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.OddNegate_out1_re[1],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.OddNegate_out1_im[1]);
+      end
+      if (`ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.FFT_out2) begin
+        n_fftout++;
+        if (fd_fft != 0 && (n_fftout <= 6144 || (n_fftout % 2048) < 3))
+          $fdisplay(fd_fft, "%0d %0d %0d %0d %0d",
+            n_fftout,
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.FFT_out1_re[0],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.FFT_out1_im[0],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.FFT_out1_re[1],
+            `ORX.u_OFDM_Demodulation.u_OFDM_Demodulator.FFT_out1_im[1]);
+      end
+      if (`ORX.u_OFDM_Demodulation.validOut) begin
+        n_dem++;
+        if (fd_dem != 0) $fdisplay(fd_dem, "%0d %0d %0d %0d",
+          `ORX.u_OFDM_Demodulation.dataOut_re[0], `ORX.u_OFDM_Demodulation.dataOut_im[0],
+          `ORX.u_OFDM_Demodulation.dataOut_re[1], `ORX.u_OFDM_Demodulation.dataOut_im[1]);
+      end
+      if (`CEST.u_Channel_Estimator.hEstValid) begin
+        n_hest++;
+        if (fd_hest != 0) $fdisplay(fd_hest, "%0d %0d %0d %0d",
+          `CEST.u_Channel_Estimator.hEst_re[0], `CEST.u_Channel_Estimator.hEst_im[0],
+          `CEST.u_Channel_Estimator.hEst_re[1], `CEST.u_Channel_Estimator.hEst_im[1]);
+      end
+      if (`CEST.u_Reference_Symbols.validOut) begin
+        n_ref++;
+        if (fd_ref != 0) $fdisplay(fd_ref, "%0d %0d %0d %0d",
+          `CEST.Reference_Symbols_refSym_re[0], `CEST.Reference_Symbols_refSym_im[0],
+          `CEST.Reference_Symbols_refSym_re[1], `CEST.Reference_Symbols_refSym_im[1]);
+      end
+      if (`ORX.u_Channel_Estimation_and_Equalization.validOut) begin
+        n_eq++;
+        if (fd_eq != 0) $fdisplay(fd_eq, "%0d %0d %0d %0d",
+          `ORX.u_Channel_Estimation_and_Equalization.eqData_re[0],
+          `ORX.u_Channel_Estimation_and_Equalization.eqData_im[0],
+          `ORX.u_Channel_Estimation_and_Equalization.eqData_re[1],
+          `ORX.u_Channel_Estimation_and_Equalization.eqData_im[1]);
+      end
+    end
+  end
+  // Flush + stage-count report every 20k chdr cycles (100 us) so the dumps
+  // survive the $stop a failing assertion triggers.
+  initial forever begin
+    repeat (20000) @(posedge rfnoc_chdr_clk);
+    $display("STAGES @%0t: syncOut=%0d tcOut=%0d fftIn=%0d fftOut=%0d demodOut=%0d refOut=%0d eqOut=%0d (pairs)",
+             $time, n_sync, n_tc, n_fftin, n_fftout, n_dem, n_ref, n_eq);
+    $fflush(fd_sync); $fflush(fd_tc); $fflush(fd_dem); $fflush(fd_eq); $fflush(fd_ref); $fflush(fd_fft); $fflush(fd_ffti); $fflush(fd_hest);
+  end
+
+  // Strobe-chain probes: where does a re-sync attempt die?
+  longint dbg_thrx  = 0;   // thresholdExceeded cycles (detection fires)
+  longint dbg_wpf   = 0;   // Windowed_Peak_Finder strobes (peak located)
+  longint dbg_track = 0;   // Timing_Track strobeOut (accepted by tracking)
+  longint dbg_piv   = 0;   // core peakInfoValid (final, drives peak count)
+  `define TOFF2 dut.ofdm_receiver_i.u_Synchronization.u_Timing_Offset
+  always @(posedge dut.axis_data_clk) begin
+    if (dut.core_enb) begin
+      if (`TCORR.thresholdExceeded)        dbg_thrx++;
+      if (`TOFF2.Windowed_Peak_Finder_strobe) dbg_wpf++;
+      if (`TOFF2.Timing_Track_strobeOut)      dbg_track++;
+      if (dut.ofdm_receiver_i.peakInfoValid)  dbg_piv++;
+    end
+  end
+
+  initial begin : diag_mon
+    forever begin
+      repeat (100000) @(posedge rfnoc_chdr_clk);
+      $display("DIAG @%0t: enb=%0d | GT=%0d thrX=%0d wpf=%0d track=%0d piv=%0d | curCorr=%0d curThr=%0d",
+               $time, dbg_enb_cnt,
+               dbg_gt_cnt, dbg_thrx, dbg_wpf, dbg_track, dbg_piv,
+               `TCORR.Delay11_out1, `TCORR.Stream_Synchronizer_dataOut);
+    end
+  end
+
   //---------------------------------------------------------------------------
   // Helper Tasks / Functions
   //---------------------------------------------------------------------------
@@ -253,36 +485,6 @@ module rfnoc_block_ofdm_rx_sl_tb;
   // waveform tiled N_WAVE_REPEAT times. send_packets_items feeds them directly
   // as items (no CPU<->wire sc16 swap, unlike the host path), so the core sees
   // each word verbatim: rxData_re = word[31:16], rxData_im = word[15:0].
-  task automatic feed_waveform();
-    item_t items[$];
-    items = {};
-    for (int g = 0; g < GUARD_SAMPS; g++) items.push_back(32'h0);
-    for (int r = 0; r < N_WAVE_REPEAT; r++)
-      for (int n = 0; n < NUM_RX_SAMPS; n++) items.push_back(wave_mem[n]);
-    $display("feed_waveform: sending %0d items (%0d guard + %0d x %0d waveform)",
-             items.size(), GUARD_SAMPS, N_WAVE_REPEAT, NUM_RX_SAMPS);
-    blk_ctrl.send_packets_items(0, items);
-  endtask : feed_waveform
-
-  // Capture nwords recovered payload items from the 'out' port and unpack them
-  // into a flat dibit queue (dibit p from bits [2*p +: 2], p = 0 first).
-  task automatic capture_payload(input int nwords, output logic [1:0] rec[$]);
-    item_t words[$];
-    int    got;
-    rec = {};
-    got = 0;
-    while (got < nwords) begin
-      blk_ctrl.recv_items(0, words);
-      foreach (words[i]) begin
-        if (got >= nwords) break;
-        for (int p = 0; p < DIBITS_PER_WORD; p++)
-          rec.push_back(words[i][2*p +: 2]);
-        got++;
-      end
-    end
-    $display("capture_payload: collected %0d words (%0d dibits)", got, rec.size());
-  endtask : capture_payload
-
   // One random "garbage" sc16 word from a 32-bit Galois LFSR: independent
   // GARBAGE_BITS-wide signed I and Q. With GARBAGE_BITS = 9 the range is +-256,
   // ~30 dB below the signal RMS (~8015) -- a realistic capture noise floor.
@@ -299,6 +501,83 @@ module rfnoc_block_ofdm_rx_sl_tb;
     gq   = $signed(lfsr[GARBAGE_BITS-1:0]);
     return {gi, gq};
   endfunction : garbage_word
+
+  // RE-SYNC stimulus: burst-cycling shape. Each of N_WAVE_REPEAT frames is
+  // separated by BURST_GAP_SAMPS samples of random garbage (the txrx_a0
+  // hardware failure: the old Timing Track's sticky lock synced the FIRST
+  // frame and never re-synced after a gap that is off-grid, i.e. NOT a
+  // multiple of the 61264-sample frame). 12345 is deliberately off-grid and
+  // filled with structureless noise, matching the model-level regression test
+  // in runIntroOFDMSL.m. With the unlock-on-miss Timing Track the receiver
+  // must re-acquire every burst on its own (no start-pulse re-arm). GAP=0
+  // restores the original contiguous tiling.
+  localparam int BURST_GAP_SAMPS = 12345;
+
+  task automatic feed_waveform();
+    item_t       items[$];
+    logic [31:0] lfsr;
+    items = {};
+    lfsr  = 32'hDEAD_BEEF;
+    for (int g = 0; g < GUARD_SAMPS; g++) items.push_back(32'h0);
+    for (int r = 0; r < N_WAVE_REPEAT; r++) begin
+      if (r > 0)
+        for (int g = 0; g < BURST_GAP_SAMPS; g++) items.push_back(garbage_word(lfsr));
+      for (int n = 0; n < NUM_RX_SAMPS; n++) items.push_back(wave_mem[n]);
+    end
+    $display("feed_waveform: sending %0d items (%0d guard + %0d x %0d waveform, garbage gap %0d)",
+             items.size(), GUARD_SAMPS, N_WAVE_REPEAT, NUM_RX_SAMPS, BURST_GAP_SAMPS);
+    blk_ctrl.send_packets_items(0, items);
+  endtask : feed_waveform
+
+  // Capture nwords recovered payload items from the 'out' port and unpack them
+  // into a flat dibit queue. The core's Pack_16_Bit_Pairs fills its 32-bit
+  // word MSB-first (shiftReg <= (shiftReg << 2) | pair), so dibit p sits at
+  // bits [30-2p +: 2]; the intra-pair order is {bit0, bit1}, which the
+  // align_compare swap transform resolves (expect swap=1). Matches the host
+  // unpack in transceiver_rx.py, minus its CPU<->wire half swap (BFM items
+  // carry the emitted word verbatim).
+  task automatic capture_payload(input int nwords, output logic [1:0] rec[$]);
+    item_t words[$];
+    int    got;
+    rec = {};
+    got = 0;
+    while (got < nwords) begin
+      bit got_packet;
+      got_packet = 1'b0;
+      fork
+        begin : recv_wait
+          blk_ctrl.recv_items(0, words);
+          got_packet = 1'b1;
+        end
+        begin : recv_timeout
+          repeat (500_000) @(posedge rfnoc_chdr_clk);
+          if (!got_packet) begin
+            $display("capture_payload TIMEOUT: got=%0d/%0d", got, nwords);
+            $display("  in: beat_valid=%0b beat_ready=%0b pair_valid=%0b pair_ready=%0b core_enb=%0b",
+                     dut.m_in_axis_tvalid, dut.m_in_axis_tready,
+                     dut.rx_pair_tvalid, dut.rx_pair_tready, dut.core_enb);
+            $display("  out: payload_valid=%0b word_valid=%0b word_ready=%0b beat_valid=%0b beat_ready=%0b",
+                     dut.rxPayloadValid, dut.rx_payload_word_tvalid,
+                     dut.rx_payload_word_tready, dut.s_out_axis_tvalid,
+                     dut.s_out_axis_tready);
+            print_peakinfo("capture timeout");
+          end
+        end
+      join_any
+      disable fork;
+      if (!got_packet) begin
+          $display("capture_payload TIMEOUT: got=%0d/%0d", got, nwords);
+          return;
+      end
+      foreach (words[i]) begin
+        if (got >= nwords) break;
+        for (int p = 0; p < DIBITS_PER_WORD; p++)
+          rec.push_back(words[i][30 - 2*p +: 2]);
+        got++;
+      end
+    end
+    $display("capture_payload: collected %0d words (%0d dibits)", got, rec.size());
+  endtask : capture_payload
 
   // Feed the "captured window" stimulus for test 5: GARBAGE_PRE noise samples,
   // then one copy of the golden waveform, then GARBAGE_POST noise samples
@@ -388,15 +667,21 @@ module rfnoc_block_ofdm_rx_sl_tb;
                                output bit best_swap,
                                output int best_err,
                                output int n_bits);
-    int rec_len, max_off, prefix_err, best_prefix;
+    int rec_len, max_off, prefix_err, best_prefix, n_cmp;
     rec_len = rec.size();
     max_off = rec_len - NUM_TX_SAMPS;
     best_prefix = 1 << 30;
     best_off = 0; best_xor = 0; best_swap = 1'b0;
 
+    // The core's packer keeps the last <16 dibits of the stream, so a
+    // single-frame capture is a few dibits short of a full frame. Accept a
+    // truncated frame and compare on the captured prefix.
     if (max_off < 0) begin
-      best_err = -1; n_bits = 2*NUM_TX_SAMPS;
-      return;
+      if (rec_len < NUM_TX_SAMPS - 16) begin
+        best_err = -1; n_bits = 2*NUM_TX_SAMPS;
+        return;
+      end
+      max_off = 0;
     end
 
     for (int off = 0; off <= max_off; off++) begin
@@ -416,12 +701,15 @@ module rfnoc_block_ofdm_rx_sl_tb;
       end
     end
 
-    // Full-frame compare at the chosen alignment.
+    // Full-frame compare at the chosen alignment, clamped to what was
+    // captured (a truncated last frame is compared on its prefix).
+    n_cmp = rec_len - best_off;
+    if (n_cmp > NUM_TX_SAMPS) n_cmp = NUM_TX_SAMPS;
     best_err = 0;
-    for (int i = 0; i < NUM_TX_SAMPS; i++)
+    for (int i = 0; i < n_cmp; i++)
       best_err += dibit_bit_errs(rec[best_off+i], payload_mem[i][1:0],
                                  best_xor, best_swap);
-    n_bits = 2 * NUM_TX_SAMPS;
+    n_bits = 2 * n_cmp;
   endtask : align_compare
 
   //---------------------------------------------------------------------------
@@ -528,11 +816,13 @@ module rfnoc_block_ofdm_rx_sl_tb;
         end
       join
 
-      // The synchronizer should have fired at least once (a detected preamble).
+      // The synchronizer must fire once PER BURST: the unlock-on-miss Timing
+      // Track re-acquires after each off-grid garbage gap without any
+      // start-pulse re-arm. The old sticky-lock core gets stuck at count==1.
       blk_ctrl.reg_read(REG_PEAK_COUNT_ADDR, peak_cnt);
-      print_peakinfo("test4 clean tiled");
-      `ASSERT_ERROR(peak_cnt > 0,
-                    "Receiver never detected a preamble (peakInfo count == 0)");
+      print_peakinfo("test4 burst-gap re-acquisition");
+      `ASSERT_ERROR(peak_cnt == N_WAVE_REPEAT,
+                    "Re-acquisition failed: expected one sync peak per burst (unlock-on-miss did not re-arm after an off-grid garbage gap)");
 
       // Align to one golden frame and resolve the QPSK ambiguity.
       align_compare(rec, best_off, best_xor, best_swap, best_err, n_bits);

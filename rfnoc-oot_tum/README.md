@@ -1,139 +1,158 @@
-# RFNoC Out-of-Tree Module
+# RFNoC OFDM transceiver
 
-This is a template for creating an RFNoC out-of-tree module. It is based on the
-rfnoc-gain example that ships with UHD.
+This project implements a 4096-point OFDM transmitter and receiver for the
+USRP X440. The current image is
+`usrp_x440_fpga_X4_400_ofdm_txrx_a0` at 491.52 MS/s on RF A:0.
 
-We recommend sticking to this directory structure and file layout.
+## Current streaming architecture
 
-## Directory Structure (in alphabetical order)
+[`txrx_replay_cycle.py`](txrx_replay_cycle.py) is the authoritative hardware
+application.
 
-* `apps`: This directory is for applications that should get installed into
-  the $PATH.
-
-* `cmake`: This directory only needs to be modified if this OOT module will
-  come with its own custom CMake modules.
-
-* `examples`: Any example that shows how to use this OOT module goes here.
-  Examples that are listed in CMake get installed into `share/rfnoc-oot_tum/examples`
-  within the installation prefix.
-
-* `rfnoc/fpga/oot_tum`: This directory contains the gateware for the HDL modules
-  of the individual RFNoC blocks, along with their testbenches, and additional
-  modules required to build the blocks. There is one subdirectory for every
-  block (or module, or transport adapter). This is also where to define IP that
-  is required to build the modules (e.g., Vivado-generated IP).
-  Note that this is an "include directory" for gateware, which is why the
-  module name ('oot_tum') is included in the path. When installing this OOT
-  module, these files get copied to the installation path's RFNoC package dir
-  (e.g., `/usr/share/uhd/rfnoc/fpga/oot_tum`) so the image builder can find
-  all the source files when compiling bitfiles that use multiple OOT modules.
-
-* `gr-rfnoc_oot_tum`: An out-of-tree module for GNU Radio, which depends on this
-  RFNoC out-of-tree module and provides GNU Radio and GNU Radio Companion
-  bindings for using the oot_tum block from within GNU Radio.
-
-* `icores`: Stores full image core files. YAML files in this directory get
-  picked up by CMake and get turned into build targets. For example, here we
-  include an image core file called `x310_rfnoc_image_core.yml` which defines
-  an X310 image core with the oot_tum block included. You can build this image
-  directly using the image builder, but you can also run `make x310_rfnoc_image_core`
-  to build it using `make`.
-  These files do not get installed.
-
-* `include/rfnoc/oot_tum`: Here, all the header files for the block controllers
-  are stored, along with any other include files that should be installed when
-  installing this OOT module.
-  As with the gateware, the path name mirrors the path after the installation,
-  e.g., these header files could get installed to `/usr/include/rfnoc/oot_tum`.
-  By mirroring the path name, we can write
-  `#include <rfnoc/oot_tum/oot_tum_block_control.hpp>` in our C++ source code, and
-  the compilation will work for building this OOT module directly, or in 3rd
-  party applications.
-
-* `lib`: Here, all the non-header source files for the block controllers are stored,
-  along with any other include file that should not be installed when installing
-  this OOT module. This includes the block controller cpp files. All of these
-  source files comprise the DLL that gets built from this OOT module.
-
-* `python`: Use this directory to add Python bindings for blocks. Note that if
-  the UHD Python API is not found (or Python dependencies for building bindings,
-  such as pybind11, are not found) no Python bindings will be generated.
-
-* `rfnoc/blocks`: This directory contains all the block definitions (YAML files).
-  These block definitions can be read by the RFNoC tools, and will get
-  installed into the system for use by other out-of-tree modules.
-  If an out-of-tree module contains other types of RFNoC components, such as
-  modules or transport adapters, they should be placed in the appropriate
-  subdirectory of `rfnoc` (e.g., `rfnoc/modules` or `rfnoc/transport_adapters`).
-  Like with the gateware, these get installed into the RFNoC package data
-  directory, e.g., `/usr/share/uhd/rfnoc/blocks/*.yml`.
-
-* `rfnoc/dts`: This is an example folder for when blocks or transport adapters
-  require additional .dtsi files (DTS include files). The only file in here is
-  empty, and is included for example purposes only.
-
-A note on the directory structure: After installation, all files that are
-required by `rfnoc_image_builder` get installed into a common directory, e.g.
-`/usr/share/uhd/rfnoc`. The directory structure underneath is identical to the
-directory structure in this example, e.g., `/usr/share/uhd/rfnoc/fpga/oot_tum` will
-have the same content as `./fpga/oot_tum`. This allows the image builder to work
-with the OOT module as an include directory.
-
-Files that are required for the software component (e.g., everything under `include`,
-`lib`, `apps` and so on) are installed like any other software (e.g., include
-files may go to `/usr/include/rfnoc`, shared libraries might go to `/usr/lib`,
-and so on).
-
-
-
-## Building FPGA bitfiles from this OOT module
-
-Building a bitfile requires an image core file, and those are stored under the
-`icores` directory. The image core files are YAML files that define the contents
-of the RFNoC image, including the blocks that are part of the image.
-
-Inside the `icores` directory is a CMakeLists.txt file, inside which bitfile
-targets can be defined using the `RFNOC_REGISTER_IMAGE_CORE()` macro. For example,
-if we register the image core file `x310_rfnoc_image_core.yml` in the CMakeLists.txt
-file, we can build the bitfile using the following command (assuming CMake was
-executed beforehand):
-
-```sh
-cd /path/to/rfnoc-oot_tum/build
-make x310_rfnoc_image_core
+```text
+Host payload -> ofdm_tx_sl -> Replay DRAM -> Radio TX -> RF cable
+Host BER     <- ofdm_rx_sl <- Radio RX     <- RF cable
 ```
 
-Note that this will build the bitfile with source files from this directory. This
-workflow is therefore a sensible way to build bitfiles during development.
+The transmitter generates a waveform once and records it in Replay DRAM.
+Replay then repeats it continuously at 491.52 MS/s. The receiver consumes two
+samples per 250 MHz clock, so it processes the 491.52 MS/s radio stream in real
+time. A dedicated host thread drains recovered payload continuously.
 
-Using `make` is not a requirement, it is merely a convenience. You can also
-directly run `rfnoc_image_builder` and point it to the `rfnoc` subdirectory:
+Normal operation is gap-free:
 
-```sh
-cd /path/to/rfnoc-oot_tum/
-rfnoc_image_builder -y ./icores/x310_rfnoc_image_core.yml -I ./rfnoc
+- Replay is started once with repeat enabled.
+- RX is started once with `StreamMode.start_cont`.
+- There are no timed plays, `num_done` captures, re-arm pulses, or host-paced
+  bursts.
+- Digital loopback is off unless `DIGITAL_LOOPBACK=1` is explicitly set.
+
+## Frame and clock summary
+
+| Quantity | Value |
+|---|---:|
+| FFT / cyclic prefix | 4096 / 280 samples |
+| Symbols per frame | 14: 1 sync, 4 reference, 9 data |
+| Samples per frame | 61,264 |
+| Payload per frame | 29,700 dibits = 59,400 bits |
+| Radio frame time | 124.64 µs |
+| Frame throughput | about 8,023 frames/s |
+| Radio / master clock | 491.52 MHz |
+| OFDM datapath clock | 250 MHz |
+| CHDR bus | 200 MHz, 128 bit |
+
+Recovered payload is a continuous stream packed as 16 dibits per 32-bit word.
+Frame boundaries do not necessarily align to output words.
+
+## TX and Replay
+
+The TX block packetizes 112 samples per packet. This value divides 61,264, is
+aligned to the four-sample CHDR beat, and stays safely below Replay's packet
+buffer limit. Other packet sizes previously caused partial packets or recorded
+padding samples.
+
+One `sc16` sample occupies four bytes:
+
+```text
+one frame   = 61,264 * 4 = 245,056 bytes
+three frames                 = 735,168 bytes
 ```
 
-This has the same effect, but let's you control the precise arguments to the
-image builder.
+Therefore `Replay record fullness: 735168/735168` means that all three TX
+frames reached DRAM successfully.
 
-However, the design of the out-of-tree module is such that it is also possible
-to install, and then build bitfiles using the installed files. This is of value
-when installing multiple OOT modules, and not planning to modify their source
-files.
+## RX streaming
 
-For example, the following workflow is valid:
+The SSR2 receiver accepts two samples each 250 MHz clock, giving 500 MS/s of
+processing capacity. This is slightly above the 491.52 MS/s input rate. Its
+decoded payload is drained by a dedicated Python thread so BER calculation
+cannot backpressure the FPGA. `PL_OVERFLOW` must remain zero.
 
-```sh
-cd /path/to/rfnoc-oot_tum  # Switch to this file's directory
-mkdir build && cd build && cmake .. -DUHD_FPGA_DIR=/path/to/uhd/fpga  # Configure the project
-# Now, launch an image build and use all files from this directory:
-rfnoc_image_builder -y ../icores/x310_rfnoc_image_core.yml -I ../rfnoc
-make install  # Install software and gateware
-# Build again, without -I:
-rfnoc_image_builder -y ../icores/x310_rfnoc_image_core.yml
+The receiver is pipelined. A frame arrives every 124.64 µs; complete-frame
+latency is roughly 249 µs, while steady-state throughput remains one frame per
+124.64 µs.
+
+## Registers
+
+### `ofdm_rx_sl` byte addresses
+
+| Address | Register | Meaning |
+|---:|---|---|
+| `0x00` | `START` | 1 enables the receiver; 0 resets it |
+| `0x04` | `FREQ_CORR_EN` | Enable frequency correction |
+| `0x08` | `PEAK_CORRELATION` | Last sync correlation |
+| `0x0C` | `PEAK_THRESHOLD` | Last sync threshold |
+| `0x10` | `PEAK_TOFFSET` | Timing offset |
+| `0x14` | `PEAK_FOFFSET` | Frequency offset |
+| `0x18` | `PEAK_COUNT` | Sync detections since reset |
+| `0x1C` | `PL_OVERFLOW` | Sticky payload-FIFO overflow flag |
+
+### `ofdm_tx_sl` word addresses
+
+| Address | Register | Meaning |
+|---:|---|---|
+| 0 | `TX_PAYLOAD_READY` | Input can accept payload |
+| 1 | `ENABLE` | Enable modulation |
+| 2 | `LOOP_ENABLE` | Enable one-frame payload loop |
+| 3 | `LOOP_CAPTURED` | Loop buffer contains a frame |
+
+Radio register `0x1000 = 1` enables internal digital loopback and bypasses the
+DAC, RF cable, and ADC.
+
+## Run
+
+From this directory:
+
+```bash
+/usr/bin/python3 txrx_replay_cycle.py --frames=3
 ```
 
-In this workflow, we launch `rfnoc_image_builder` once with `-I` on the current
-directory, and once without. In the latter case, the image builder will only
-use files that were installed into the right location.
+`--frames` controls how many frames are stored in one repeating TX Replay
+buffer. Without `--bursts`, the program runs until Ctrl-C. For compatibility,
+`--bursts=N` means score `N` Replay-buffer periods; it does not create bursts.
+
+Expected status includes:
+
+```text
+Replay repeat and continuous RX started
+PL_OVERFLOW=0
+BER 0.00e+00
+PASS: gap-free device-side TX via replay, continuous RX
+```
+
+The continuous RF path has been validated for 90,000/90,000 bit-exact frames
+with zero BER, zero metadata errors, and no payload overflow.
+
+## Reference vectors
+
+- [`ofdm_tx_input.hex`](ofdm_tx_input.hex): 29,700 payload dibits; required by
+  the runtime test and TX/RX testbenches.
+- [`ofdm_tx_expected.hex`](ofdm_tx_expected.hex): 61,264 expected IQ samples;
+  used by the TX/RX testbenches.
+
+Files beside the FPGA testbenches are symlinks to these two vectors.
+
+## Project layout
+
+- `rfnoc/fpga/oot_tum/`: FPGA blocks and testbenches
+- `rfnoc/blocks/`: RFNoC block descriptions
+- `icores/x440_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0.yml`: current image
+- `include/`, `lib/`, `python/`: block controllers and Python bindings
+- [`ofdm_stream_utils.py`](ofdm_stream_utils.py): current frame and bit helpers
+- [`diag_replay_continuous.py`](diag_replay_continuous.py): compact continuous
+  path diagnostic
+- [`transceiver_template.py`](transceiver_template.py): original UHD example
+- [`legacy_tests/`](legacy_tests/README.md): scripts for old images and burst
+  experiments; not the current architecture
+
+## Adding an HDL Coder block
+
+See [Adding an HDL Coder / Simulink IP Block](docs/adding_hdlcoder_block.md) for
+the RFNoC integration workflow, including descriptors, wrapper integration,
+image wiring, simulation, and the X440 bitstream build.
+
+## Build
+
+Configure the OOT module with the UHD FPGA source path, then build the registered
+`x440_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0` target. The active image YAML
+is under `icores/`; generated artifacts are written below `build/`.

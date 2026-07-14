@@ -29,6 +29,7 @@ target_include_directories(${PYMODULE_NAME}_python
   PUBLIC
   ${CMAKE_SOURCE_DIR}/lib
   ${CMAKE_SOURCE_DIR}/include
+  ${PYTHON_INCLUDE_DIRS}
   ${Python3_INCLUDE_DIRS}
   ${Python3_NumPy_INCLUDE_DIRS}
 )

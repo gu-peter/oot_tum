@@ -1,9 +1,14 @@
 build/
 build-ip/
+build_rx/
 xsim*log
 xsim_proj
 modelsim_proj
 .Xil/
+.agents/
+.claude/
+.codex
+.vscode
 
 # Byte-compiled / optimized / DLL files
 __pycache__/

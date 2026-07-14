@@ -10,9 +10,9 @@
 //   OFDM receiver RFNoC block. This is the exact counterpart of ofdm_tx_sl: it
 //   consumes a stream of sc16 I/Q samples (the captured OFDM waveform, item32
 //   layout {I[31:16], Q[15:0]}) on its 'in' port and produces the recovered
-//   QPSK payload dibits on its 'out' port, packed 16 dibits per 32-bit item
-//   (dibit p at bits [2*p +: 2]) -- the same packed-item convention ofdm_tx_sl
-//   consumes, so a TX-input golden vector round-trips back out here.
+//   payload on its 'out' port. The 4096-point core emits one EQUALIZED QPSK
+//   SYMBOL (sc16 I/Q) per data resource element (29700 per OFDM frame);
+//   symbol-to-bit demapping happens on the host.
 //
 //   The OFDM_Receiver core performs synchronization (timing + optional frequency
 //   correction), OFDM demodulation (CP removal + FFT), channel estimation /
@@ -33,7 +33,7 @@
 
 module rfnoc_block_ofdm_rx_sl #(
   parameter [9:0] THIS_PORTID     = 10'd0,
-  parameter       CHDR_W          = 64,
+  parameter       CHDR_W          = 128,
   parameter [5:0] MTU             = 10
 )(
   // RFNoC Framework Clocks and Resets
@@ -88,8 +88,8 @@ module rfnoc_block_ofdm_rx_sl #(
   reg                m_ctrlport_resp_ack;
   reg  [31:0]        m_ctrlport_resp_data;
   // Data Stream to User Logic: in (captured OFDM waveform, sc16 item32)
-  wire [32*1-1:0]    m_in_axis_tdata;
-  wire [1-1:0]       m_in_axis_tkeep;
+  wire [32*4-1:0]    m_in_axis_tdata;
+  wire [4-1:0]       m_in_axis_tkeep;
   wire               m_in_axis_tlast;
   wire               m_in_axis_tvalid;
   wire               m_in_axis_tready;
@@ -99,8 +99,8 @@ module rfnoc_block_ofdm_rx_sl #(
   wire               m_in_axis_teov;
   wire               m_in_axis_teob;
   // Data Stream from User Logic: out (packed payload dibits)
-  wire [32*1-1:0]    s_out_axis_tdata;
-  wire [0:0]         s_out_axis_tkeep;
+  wire [32*4-1:0]    s_out_axis_tdata;
+  wire [3:0]         s_out_axis_tkeep;
   wire               s_out_axis_tlast;
   wire               s_out_axis_tvalid;
   wire               s_out_axis_tready;
@@ -111,18 +111,29 @@ module rfnoc_block_ofdm_rx_sl #(
   wire               s_out_axis_teob;
 
   //---------------------------------------------------------------------------
-  // 250 MHz Data-Path Clock Generation
+  // 250 MHz Data-Path Clock Generation for X4_400 (burst-mode operation)
   //---------------------------------------------------------------------------
   //
-  // Identical to ofdm_tx_sl: the X440 BSP supplies 'ce_clk' at 266.667 MHz, but
-  // the radio runs at 250 MHz. Generate a 250 MHz clock from ce_clk with a
-  // Xilinx MMCM so the whole data path (the NoC-shell gearboxes and the OFDM
-  // receiver core) runs at the radio's rate -- the captured samples arrive at
-  // 250 MHz. This is the HDL that backs the 'ce_250' (direction: out) clock
-  // declared in the block YAML.
+  // X4_400 delivers up to 491.52 MSps. The Simulink receiver core consumes one
+  // sample per clk_enable, so at 491.52 MSps the radio outpaces the core and
+  // the block operates in BURST mode: the deep NoC-shell payload FIFO (see
+  // ofdm_rx_sl.yml, payload_fifo_depth) absorbs the rate deficit for up to ~4
+  // back-to-back OFDM frames per burst, and the backlog drains during idle
+  // time between bursts (sustainable duty cycle = 250/491.52 = 50.9%).
   //
-  //   VCO = 266.667 MHz * 3.75            = 1000.0 MHz   (in 800-1600 range)
-  //   ce_250 = VCO / 4.0                  =  250.0 MHz
+  // 250 MHz is the empirically proven ceiling for this core, NOT a lazy
+  // default: the last full-image build closed 250 MHz with only 0.054 ns
+  // slack, and an out-of-context synthesis of the regenerated core (HDL Coder
+  // TargetFrequency 368.64) still showed WNS = -1.02 ns at a 2.712 ns
+  // constraint, i.e. Fmax ~= 265 MHz, limited by the unpipelined
+  // magnitude-square multiply in Channel_Equalization. Do not raise this clock
+  // until that path is pipelined in the Simulink model and the correlator
+  // FIR's >192-DSP cascade chain is broken up (it currently fails placement
+  // outright). Continuous 491.52 MSps operation would additionally require a
+  // 2-samples-per-clock (SSR-2) regeneration of the core.
+  //
+  //   VCO    = 266.667 MHz * 3.750        = 1000.0 MHz   (in 800-1500 range)
+  //   ce_250 = VCO / 4.0                  = 250.0 MHz    (name kept for shell ABI)
   //---------------------------------------------------------------------------
 
   wire ce_250_clk_unbuf;
@@ -144,7 +155,6 @@ module rfnoc_block_ofdm_rx_sl #(
     .CLKOUT0_USE_FINE_PS ("FALSE"),
     .CLKIN1_PERIOD      (3.750)
   ) ce_250_mmcm_i (
-    // Output clocks
     .CLKFBOUT     (ce_250_fb_unbuf),
     .CLKFBOUTB    (),
     .CLKOUT0      (ce_250_clk_unbuf),
@@ -155,12 +165,10 @@ module rfnoc_block_ofdm_rx_sl #(
     .CLKOUT4      (),
     .CLKOUT5      (),
     .CLKOUT6      (),
-    // Input clock control
     .CLKFBIN      (ce_250_fb),
     .CLKIN1       (ce_clk),
     .CLKIN2       (1'b0),
     .CLKINSEL     (1'b1),
-    // Dynamic reconfiguration port (unused)
     .DADDR        (7'h0),
     .DCLK         (1'b0),
     .DEN          (1'b0),
@@ -170,20 +178,14 @@ module rfnoc_block_ofdm_rx_sl #(
     .DWE          (1'b0),
     .CDDCDONE     (),
     .CDDCREQ      (1'b0),
-    // Dynamic phase shift (unused)
     .PSCLK        (1'b0),
     .PSEN         (1'b0),
     .PSINCDEC     (1'b0),
     .PSDONE       (),
-    // Status and control
     .LOCKED       (ce_250_locked),
     .CLKINSTOPPED (),
     .CLKFBSTOPPED (),
     .PWRDWN       (1'b0),
-    // Free-running derived clock: do not reset the MMCM on block resets, so
-    // ce_250_clk keeps toggling and the NoC shell's ce_250_rst synchronizer
-    // continues to work. Downstream logic is instead held off via the
-    // ce_250_locked gating below until the MMCM has locked.
     .RST          (1'b0)
   );
 
@@ -308,7 +310,7 @@ module rfnoc_block_ofdm_rx_sl #(
   //                                Default 1 (frequency correction on).
   //   REG_PEAK_CORRELATION (r)   : latched peakInfo_correlation (ufix32_En24)
   //   REG_PEAK_THRESHOLD   (r)   : latched peakInfo_threshold   (ufix32_En24)
-  //   REG_PEAK_TOFFSET     (r)   : latched peakInfo_tOffset      (ufix14)
+  //   REG_PEAK_TOFFSET     (r)   : latched peakInfo_tOffset      (ufix12, decimated-domain)
   //   REG_PEAK_FOFFSET     (r)   : latched peakInfo_fOffset      (int32)
   //   REG_PEAK_COUNT       (r)   : number of peakInfoValid strobes seen (debug)
   //
@@ -321,6 +323,7 @@ module rfnoc_block_ofdm_rx_sl #(
   localparam REG_PEAK_TOFFSET_ADDR     = 20'h10;
   localparam REG_PEAK_FOFFSET_ADDR     = 20'h14;
   localparam REG_PEAK_COUNT_ADDR       = 20'h18;
+  localparam REG_PL_OVERFLOW_ADDR      = 20'h1C;  // (r) sticky: payload FIFO overflowed
 
   reg        reg_start         = 1'b1;  // default: receiver armed
   reg        reg_freq_corr_en  = 1'b1;  // default: frequency correction on
@@ -340,22 +343,27 @@ module rfnoc_block_ofdm_rx_sl #(
     .in  (reg_freq_corr_en), .out (freq_corr_en_axis)
   );
 
+  // Treat start=0 as a data-path re-arm, not just "do not search". The OFDM
+  // receiver is stateful; holding its reset while disarmed makes every
+  // start False->True transition a clean synchronizer acquisition.
+  wire rx_core_rst = axis_data_rst_locked | ~start_axis;
+
   // peakInfo debug values, captured in the axis domain and brought across to the
   // ctrlport domain with a toggle handshake (data is stable when the toggle edge
   // arrives, so the multi-bit buses can be sampled directly).
   wire [31:0] peakInfo_correlation;
   wire [31:0] peakInfo_threshold;
-  wire [13:0] peakInfo_tOffset;
+  wire [11:0] peakInfo_tOffset;
   wire [31:0] peakInfo_fOffset;
   wire        peakInfoValid;
 
   reg  [31:0] peak_corr_axis, peak_thr_axis, peak_foff_axis;
-  reg  [13:0] peak_toff_axis;
+  reg  [11:0] peak_toff_axis;
   reg  [31:0] peak_count_axis;
   reg         peak_toggle_axis = 1'b0;
 
   always @(posedge axis_data_clk) begin
-    if (axis_data_rst_locked) begin
+    if (rx_core_rst) begin
       peak_corr_axis   <= '0;
       peak_thr_axis    <= '0;
       peak_foff_axis   <= '0;
@@ -381,7 +389,7 @@ module rfnoc_block_ofdm_rx_sl #(
 
   reg         peak_toggle_cp_d = 1'b0;
   reg  [31:0] peak_corr_cp, peak_thr_cp, peak_foff_cp, peak_count_cp;
-  reg  [13:0] peak_toff_cp;
+  reg  [11:0] peak_toff_cp;
 
   always @(posedge ctrlport_clk) begin
     if (ctrlport_rst) begin
@@ -418,9 +426,10 @@ module rfnoc_block_ofdm_rx_sl #(
           REG_FREQ_CORR_EN_ADDR:     m_ctrlport_resp_data <= {31'b0, reg_freq_corr_en};
           REG_PEAK_CORRELATION_ADDR: m_ctrlport_resp_data <= peak_corr_cp;
           REG_PEAK_THRESHOLD_ADDR:   m_ctrlport_resp_data <= peak_thr_cp;
-          REG_PEAK_TOFFSET_ADDR:     m_ctrlport_resp_data <= {18'b0, peak_toff_cp};
+          REG_PEAK_TOFFSET_ADDR:     m_ctrlport_resp_data <= {20'b0, peak_toff_cp};
           REG_PEAK_FOFFSET_ADDR:     m_ctrlport_resp_data <= peak_foff_cp;
           REG_PEAK_COUNT_ADDR:       m_ctrlport_resp_data <= peak_count_cp;
+          REG_PL_OVERFLOW_ADDR:      m_ctrlport_resp_data <= {31'b0, pl_overflow_cp};
           default:                   m_ctrlport_resp_data <= 32'b0;
         endcase
       end
@@ -441,16 +450,88 @@ module rfnoc_block_ofdm_rx_sl #(
   //
   // The captured waveform arrives on the 'in' port as sc16 item32 words
   // ({I[31:16], Q[15:0]}, Q1.15). Drive the core one input sample per enabled
-  // cycle: clk_enable gates on input validity (the radio delivers a gap-free
-  // 250 MHz stream during a burst; underflow gaps simply freeze the pipeline),
-  // and rxValid is then always asserted on an advanced cycle. tready is held
-  // high -- the free-running core must not be back-pressured or synchronization
-  // breaks, so we never stall the input. Mirrors ofdm_tx_sl's clk_enable gating.
+  // cycle: clk_enable gates on input validity, and rxValid is then always
+  // asserted on an advanced cycle. tready is held high -- the free-running core
+  // must not be back-pressured or synchronization breaks, so we never stall the
+  // gearbox output. At 491.52 MSps the radio outpaces the 250 MHz core; the
+  // deep NoC-shell payload FIFO upstream of the gearbox absorbs the burst
+  // backlog (see the clocking comment above), and underflow gaps between bursts
+  // simply freeze the pipeline. Mirrors ofdm_tx_sl's clk_enable gating.
   //---------------------------------------------------------------------------
 
-  wire core_enb = m_in_axis_tvalid;     // advance only when an input sample is present
+  //---------------------------------------------------------------------------
+  // Burst-absorption FIFO: 2 x 16384 payload words (128-bit) in cascade =
+  // 131072 samples total, the same budget as before, but structured so each
+  // stage's BRAM read mux is half the size and the stage boundary adds a
+  // pipeline register -- a single 32768-deep axi_fifo failed 250 MHz timing
+  // in the txrx image (its ~120-RAMB36 read path was the critical path).
+  // At 491.52 MSps input vs the 250 MHz core, this FIFO absorbs the rate
+  // deficit for ~4 back-to-back 61264-sample frames per capture.
+  //---------------------------------------------------------------------------
+  wire [132:0] buf_stage_tdata;
+  wire         buf_stage_tvalid, buf_stage_tready;
+  wire [132:0] buf_out_tdata;
+  wire         buf_out_tvalid, buf_out_tready;
 
-  assign m_in_axis_tready = 1'b1;       // always accept (core can't be stalled)
+  axi_fifo #(
+    .WIDTH (133),
+    .SIZE  (14)
+  ) burst_fifo_a_i (
+    .clk      (axis_data_clk),
+    .reset    (rx_core_rst),
+    .clear    (1'b0),
+    .i_tdata  ({m_in_axis_tkeep, m_in_axis_tlast, m_in_axis_tdata}),
+    .i_tvalid (m_in_axis_tvalid),
+    .i_tready (m_in_axis_tready),
+    .o_tdata  (buf_stage_tdata),
+    .o_tvalid (buf_stage_tvalid),
+    .o_tready (buf_stage_tready),
+    .space    (),
+    .occupied ()
+  );
+
+  axi_fifo #(
+    .WIDTH (133),
+    .SIZE  (14)
+  ) burst_fifo_b_i (
+    .clk      (axis_data_clk),
+    .reset    (rx_core_rst),
+    .clear    (1'b0),
+    .i_tdata  (buf_stage_tdata),
+    .i_tvalid (buf_stage_tvalid),
+    .i_tready (buf_stage_tready),
+    .o_tdata  (buf_out_tdata),
+    .o_tvalid (buf_out_tvalid),
+    .o_tready (buf_out_tready),
+    .space    (),
+    .occupied ()
+  );
+
+  // SSR-2: the core eats a PAIR of samples per enabled tick (2 x 250 MHz =
+  // 500 MS/s >= 491.52 MS/s), so one 128-bit beat (4 samples) becomes TWO
+  // ticks. The burst FIFO is no longer a rate-budget requirement (drain now
+  // exceeds the radio rate) -- it just smooths packet jitter, and CONTINUOUS
+  // stream commands are legal.
+  wire [31:0] rx_pair0_tdata;   // lane 0 = earlier/even sample
+  wire [31:0] rx_pair1_tdata;   // lane 1 = later/odd sample
+  wire        rx_pair_tvalid;
+  wire        rx_pair_tready;
+
+  axis_nipc4_to_pairs_rx rx_nipc4_to_pairs_i (
+    .clk      (axis_data_clk),
+    .rst      (rx_core_rst),
+    .s_tdata  (buf_out_tdata[127:0]),
+    .s_tkeep  (buf_out_tdata[132:129]),
+    .s_tvalid (buf_out_tvalid),
+    .s_tready (buf_out_tready),
+    .m_tdata0 (rx_pair0_tdata),
+    .m_tdata1 (rx_pair1_tdata),
+    .m_tvalid (rx_pair_tvalid),
+    .m_tready (rx_pair_tready)
+  );
+
+  wire core_enb = rx_pair_tvalid;     // advance only when an input PAIR is present
+  assign rx_pair_tready = 1'b1;       // always accept (core can't be stalled)
 
   //---------------------------------------------------------------------------
   // Front-end warm-up gate on 'start'
@@ -467,40 +548,51 @@ module rfnoc_block_ofdm_rx_sl #(
   // Fix: hold the core's 'start' low until WARMUP_SAMPS *valid* samples (not
   // clock cycles -- count core_enb so pipeline freezes don't warm up early)
   // have flowed, i.e. until the front-end windows are full and the threshold is
-  // energy-driven. WARMUP_SAMPS must be >= front-end fill depth (Input_Scaling
-  // latency + the 256-tap windows) and < the quiet lead-in before a real
-  // preamble; 1024 sits comfortably inside that range for the capture geometry
-  // here (>=~300 fill, <~2388 to the first preamble after a 2048 pre-roll).
-  localparam int WARMUP_SAMPS = 1024;
-  reg [$clog2(WARMUP_SAMPS+1)-1:0] warmup_cnt = '0;
+  // energy-driven. The 4096-point core's sync front end is DECIMATED by 16:
+  // its fill depth is the 384-tap decimation filter plus the 280-tap
+  // decimated correlator (280*16 = 4480 full-rate samples) =~ 4900 samples,
+  // so WARMUP_SAMPS = 5120. Host captures must provide AT LEAST that much
+  // quiet lead-in before the first preamble (set the test scripts'
+  // GUARD_SAMPS >= 6144).
+  // SSR-2: one enabled tick = one PAIR, so 5120 samples = 2560 ticks.
+  localparam int WARMUP_TICKS = 5120/2;
+  reg [$clog2(WARMUP_TICKS+1)-1:0] warmup_cnt = '0;
   reg                              warmed_up   = 1'b0;
   always @(posedge axis_data_clk) begin
-    if (axis_data_rst_locked) begin
+    if (rx_core_rst) begin
       warmup_cnt <= '0;
       warmed_up  <= 1'b0;
     end else if (core_enb && !warmed_up) begin
-      if (warmup_cnt == WARMUP_SAMPS-1) warmed_up <= 1'b1;
+      if (warmup_cnt == WARMUP_TICKS-1) warmed_up <= 1'b1;
       else                              warmup_cnt <= warmup_cnt + 1'b1;
     end
   end
   wire start_gated = start_axis & warmed_up;   // host 'start', gated by warm-up
 
-  wire        rxPayload_0;
-  wire        rxPayload_1;
+  wire [15:0] rxPayload_re;
+  wire [15:0] rxPayload_im;
   wire        rxPayloadValid;
+
+  // SSR-2 lane arrays (lane 0 = earlier sample of the pair)
+  wire signed [15:0] core_rxData_re [0:1];
+  wire signed [15:0] core_rxData_im [0:1];
+  assign core_rxData_re[0] = rx_pair0_tdata[31:16];
+  assign core_rxData_im[0] = rx_pair0_tdata[15:0];
+  assign core_rxData_re[1] = rx_pair1_tdata[31:16];
+  assign core_rxData_im[1] = rx_pair1_tdata[15:0];
 
   OFDM_Receiver ofdm_receiver_i (
     .clk                  (axis_data_clk),
-    .reset                (axis_data_rst_locked),
+    .reset                (rx_core_rst),
     .clk_enable           (core_enb),
-    .rxData_re            (m_in_axis_tdata[31:16]),
-    .rxData_im            (m_in_axis_tdata[15:0]),
+    .rxData_re            (core_rxData_re),
+    .rxData_im            (core_rxData_im),
     .rxValid              (1'b1),
     .start                (start_gated),
     .freqCorrectionEn     (freq_corr_en_axis),
     .ce_out               (),
-    .rxPayload_0          (rxPayload_0),
-    .rxPayload_1          (rxPayload_1),
+    .rxPayload_re         (rxPayload_re),
+    .rxPayload_im         (rxPayload_im),
     .rxPayloadValid       (rxPayloadValid),
     .peakInfo_correlation (peakInfo_correlation),
     .peakInfo_threshold   (peakInfo_threshold),
@@ -513,28 +605,60 @@ module rfnoc_block_ofdm_rx_sl #(
   // Payload packing
   //---------------------------------------------------------------------------
   //
-  // Pack the core's 1-dibit-per-cycle payload (dibit = {rxPayload_1,
-  // rxPayload_0}) into 32-bit items (16 dibits/word), the exact inverse of
-  // ofdm_tx_sl's axis_dibit_unpack. The dibit is valid on (rxPayloadValid &
-  // core_enb) -- gate with core_enb so a dibit held across a pipeline freeze is
-  // not counted twice.
+  // The 4096-point core outputs one EQUALIZED QPSK SYMBOL (int16 I/Q) per
+  // rxPayloadValid -- pack it directly as an sc16 item32 word {I[31:16],
+  // Q[15:0]}. The word is valid on (rxPayloadValid & core_enb) -- gate with
+  // core_enb so a symbol held across a pipeline freeze is not counted twice.
+  // (The old small-geometry core emitted hard dibits and needed
+  // axis_dibit_pack; symbol demapping now happens on the host.)
   //---------------------------------------------------------------------------
 
-  wire [1:0] rx_dibit  = {rxPayload_1, rxPayload_0};
-  wire       rx_dvalid = rxPayloadValid & core_enb;
-  wire       pack_overflow;
+  // The downstream (4-word gearbox -> shell packetizer) BACKPRESSURES: the
+  // gearbox stalls its input on every 4th word whenever the shell inserts a
+  // CHDR header. The core itself cannot be stalled, so buffer the payload in
+  // a FIFO deep enough to ride out those stalls (payload bursts at <= 1
+  // word/cycle for 3300 of every 4376 cycles; the drain sustains ~1
+  // word/cycle minus a few header cycles per 1650-word packet, so a
+  // 512-deep FIFO is generous). If it ever overflows, latch the sticky
+  // REG_PL_OVERFLOW diagnostic -- symbols would be silently lost.
+  wire [31:0] rx_payload_word_tdata;
+  wire        rx_payload_word_tvalid;
+  wire        rx_payload_word_tready;
+  wire        rx_payload_word_tlast;
+  wire        pl_fifo_i_tready;
+  wire        pl_word_push = rxPayloadValid & core_enb;
 
-  axis_dibit_pack #(
-    .DIBITS_PER_WORD (16)
-  ) dibit_pack_i (
-    .clk        (axis_data_clk),
-    .rst        (axis_data_rst_locked),
-    .s_dibit    (rx_dibit),
-    .s_dvalid   (rx_dvalid),
-    .m_tdata    (s_out_axis_tdata),
-    .m_tvalid   (s_out_axis_tvalid),
-    .m_tready   (s_out_axis_tready),
-    .m_overflow (pack_overflow)
+  axi_fifo #(
+    .WIDTH (32),
+    .SIZE  (9)
+  ) payload_fifo_i (
+    .clk      (axis_data_clk),
+    .reset    (rx_core_rst),
+    .clear    (1'b0),
+    .i_tdata  ({rxPayload_re, rxPayload_im}),
+    .i_tvalid (pl_word_push),
+    .i_tready (pl_fifo_i_tready),
+    .o_tdata  (rx_payload_word_tdata),
+    .o_tvalid (rx_payload_word_tvalid),
+    .o_tready (rx_payload_word_tready),
+    .space    (),
+    .occupied ()
+  );
+
+  reg pl_overflow_axis = 1'b0;
+  always @(posedge axis_data_clk) begin
+    if (rx_core_rst)
+      pl_overflow_axis <= 1'b0;
+    else if (pl_word_push && !pl_fifo_i_tready)
+      pl_overflow_axis <= 1'b1;
+  end
+
+  // Quasi-static sticky flag: a plain 2-FF synchronizer into ctrlport.
+  wire pl_overflow_cp;
+  synchronizer #(.WIDTH(1), .STAGES(2), .INITIAL_VAL(1'b0), .FALSE_PATH_TO_IN(1)
+  ) pl_overflow_sync_i (
+    .clk (ctrlport_clk), .rst (ctrlport_rst),
+    .in  (pl_overflow_axis), .out (pl_overflow_cp)
   );
 
   //---------------------------------------------------------------------------
@@ -542,25 +666,78 @@ module rfnoc_block_ofdm_rx_sl #(
   //---------------------------------------------------------------------------
   //
   // axis_data_to_chdr (SIDEBAND_AT_END) frames a CHDR packet on each s_axis
-  // tlast. The OFDM payload has a natural frame boundary every WORDS_PER_FRAME
-  // packed words (one OFDM frame = 4560 dibits = exactly 285 words), so assert
-  // tlast there: each CHDR packet carries exactly one frame of payload
-  // (285 words = 1140 bytes, well under the MTU).
+  // tlast. One OFDM frame is now 29700 equalized symbols (9 data symbols x
+  // 3300 subcarriers) = 118800 bytes -- far beyond one CHDR packet -- so chunk
+  // the stream every WORDS_PER_PKT words: 1650 words = 6600 bytes per packet,
+  // exactly 18 packets per OFDM frame.
   //---------------------------------------------------------------------------
 
-  localparam int WORDS_PER_FRAME = 285;   // 4560 dibits / 16 dibits-per-word
+  localparam int WORDS_PER_PKT = 1650;    // 29700 / 18, fits jumbo-frame MTU
 
-  reg [$clog2(WORDS_PER_FRAME)-1:0] out_word_cnt = '0;
+  // One frame is 29700 dibits = 1856.25 payload words -- NOT an integer, and
+  // captures are bursts, so the payload stream rarely ends on a WORDS_PER_PKT
+  // boundary. The shell (SIDEBAND_AT_END) only ships a packet on tlast, so
+  // without help the tail of every capture would be STRANDED as a partial
+  // packet (observed: the last ~619 words of a 3-frame burst never reached
+  // the host). Fix: a one-word skid stage so tlast can be decided by looking
+  // at whether MORE payload follows -- the held word is emitted with tlast
+  // when the packet is full OR when the payload has gone idle for
+  // FLUSH_IDLE_CYCLES (end of burst). A premature flush merely yields a
+  // short packet, which is harmless.
+  localparam int FLUSH_IDLE_CYCLES = 4096;   // ~16 us at 250 MHz
+
+  reg  [31:0] pl_hold_data = '0;
+  reg         pl_hold_v    = 1'b0;
+  reg  [$clog2(FLUSH_IDLE_CYCLES)-1:0] pl_idle_cnt = '0;
+  wire        pl_idle_timeout = (pl_idle_cnt == FLUSH_IDLE_CYCLES-1);
+
+  reg [$clog2(WORDS_PER_PKT)-1:0] out_word_cnt = '0;
+  wire at_pkt_end = (out_word_cnt == WORDS_PER_PKT-1);
+
+  // Emit the held word once we know how to set tlast: another word is ready
+  // (not last unless the packet is full), the packet is full (last), or the
+  // idle flush fires (last).
+  wire        gear_tready;
+  wire        gear_emit   = pl_hold_v &&
+                            (rx_payload_word_tvalid || at_pkt_end || pl_idle_timeout);
+  wire        gear_tlast  = at_pkt_end || (pl_idle_timeout && !rx_payload_word_tvalid);
+  assign rx_payload_word_tready = !pl_hold_v || (gear_emit && gear_tready);
+
   always @(posedge axis_data_clk) begin
-    if (axis_data_rst_locked) begin
+    if (rx_core_rst) begin
+      pl_hold_v   <= 1'b0;
+      pl_idle_cnt <= '0;
       out_word_cnt <= '0;
-    end else if (s_out_axis_tvalid && s_out_axis_tready) begin
-      out_word_cnt <= (out_word_cnt == WORDS_PER_FRAME-1) ? '0 : out_word_cnt + 1'b1;
+    end else begin
+      if (rx_payload_word_tvalid && rx_payload_word_tready) begin
+        pl_hold_data <= rx_payload_word_tdata;
+        pl_hold_v    <= 1'b1;
+        pl_idle_cnt  <= '0;
+      end else if (gear_emit && gear_tready) begin
+        pl_hold_v    <= 1'b0;
+        pl_idle_cnt  <= '0;
+      end else if (pl_hold_v && !pl_idle_timeout) begin
+        pl_idle_cnt  <= pl_idle_cnt + 1'b1;
+      end
+      if (gear_emit && gear_tready)
+        out_word_cnt <= gear_tlast ? '0 : out_word_cnt + 1'b1;
     end
   end
 
-  assign s_out_axis_tkeep      = 1'b1;
-  assign s_out_axis_tlast      = (out_word_cnt == WORDS_PER_FRAME-1);
+  axis_words_to_nipc4_rx rx_words_to_nipc4_i (
+    .clk      (axis_data_clk),
+    .rst      (rx_core_rst),
+    .s_tdata  (pl_hold_data),
+    .s_tvalid (gear_emit),
+    .s_tready (gear_tready),
+    .s_tlast  (gear_tlast),
+    .m_tdata  (s_out_axis_tdata),
+    .m_tkeep  (s_out_axis_tkeep),
+    .m_tvalid (s_out_axis_tvalid),
+    .m_tready (s_out_axis_tready),
+    .m_tlast  (s_out_axis_tlast)
+  );
+
   assign s_out_axis_ttimestamp = 64'b0;
   assign s_out_axis_thas_time  = 1'b0;
   assign s_out_axis_tlength    = 16'b0;

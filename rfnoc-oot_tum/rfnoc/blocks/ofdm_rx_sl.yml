@@ -6,7 +6,7 @@ schema: rfnoc_modtool_args
 module_name: ofdm_rx_sl    # It is good practice to make this name match the filename, but it is not a requirement
 version: "1.0"
 rfnoc_version: "1.0"
-chdr_width: 64
+chdr_width: 128
 noc_id: 0x23ab3958
 
 # List all block parameters here.
@@ -19,12 +19,18 @@ noc_id: 0x23ab3958
 #
 # 'ce' is the 266.667 MHz compute-engine clock provided by the X440 BSP (it is
 # connected to this block via a clk_domain connection in the image core YAML).
-# 'ce_250' is a 250 MHz clock *generated inside this block* from 'ce' by a
-# Xilinx MMCM (see rfnoc_block_ofdm_rx_sl.sv). It is declared 'direction: out'
-# so the rfnoc_image_builder knows the block drives it (no clk_domain
-# connection is needed for an output clock). The data path runs in this 250 MHz
-# domain so the block's input sample rate matches the upstream radio (250 MHz)
-# instead of the 266.667 MHz ce clock. Mirrors ofdm_tx_sl.
+# 'ce_250' is the DATA-PATH clock GENERATED inside this block from 'ce' by an
+# MMCM (see rfnoc_block_ofdm_rx_sl.sv) -- same clock source as 'ce' (the core's
+# ce<->ce_250 gearbox needs that). It runs at 250 MHz, the core's empirically
+# proven timing ceiling (see the clocking comment in the wrapper). That is
+# slower than the 491.52 MSps X4_400 radio, so the block operates in BURST
+# mode: the deep input payload FIFO (payload_fifo_depth below) absorbs the
+# rate deficit for up to ~4 back-to-back OFDM frames, and the backlog drains
+# during idle time between bursts (sustainable duty cycle 250/491.52 = 50.9%).
+# Continuous 491.52 MSps operation requires an SSR-2 (2 samples/clock)
+# regeneration of the core.
+# 'ce' stays the 266.667 MHz BSP clock (NoC-shell headroom). Declared
+# 'direction: out'. Mirrors ofdm_tx_sl.
 clocks:
   - name: rfnoc_chdr
   - name: rfnoc_ctrl
@@ -64,9 +70,20 @@ data:
       # expression, or a name of a parameter.
       num_ports: 1
       item_width: 32
-      nipc: 1
-      info_fifo_depth: 32
-      payload_fifo_depth: 32
+      nipc: 4
+      # Burst-absorption buffering: at 491.52 MSps input and a 250 MHz
+      # one-sample-per-clock core, the payload FIFO must hold the rate deficit
+      # of a whole burst. 32768 payload words x 4 samples = 131072 samples,
+      # which covers (491.52-250)/491.52 * 4 back-to-back frames of 61264
+      # samples with margin (~120 RAMB36; BRAM was ~18% used in the last
+      # build).
+      # The info FIFO holds one entry per packet and must cover the packets of
+      # a buffered burst, not just 32.
+      # NOTE: these values only take effect when the NoC shell is regenerated
+      # by rfnoc_modtool. The checked-in noc_shell_ofdm_rx_sl.sv is the
+      # authoritative copy and carries the same depths -- keep them in sync.
+      info_fifo_depth: 512
+      payload_fifo_depth: 32768
       format: sc16
   outputs:
     # This will generate one or more ports all called 'out'. It is also
@@ -74,7 +91,7 @@ data:
     out:
       num_ports: 1
       item_width: 32
-      nipc: 1
+      nipc: 4
       info_fifo_depth: 32
       sideband_at_end: True
       payload_fifo_depth: 32
