@@ -1,0 +1,34 @@
+# Constants for the SSR2 streaming OFDM image (txrx_a0).
+# Loaded once at import time by ofdm_stream_utils.py.
+#
+# NOTE: PyYAML needs a signed exponent for floats (1.72e+9, not 1.72e9).
+
+device:
+  # Joined into the UHD device-args string as "key=value, key=value, ...".
+  args:
+    addr: 192.168.60.243
+    mgmt_addr: 10.157.161.243
+    master_clock_rate: 491.52e6
+    num_recv_frames: 4096
+    recv_frame_size: 8000
+    recv_buff_size: 50000000
+    num_send_frames: 4096
+    send_frame_size: 8000
+    send_buff_size: 50000000
+  rate: 491.52e+6            # radio sample rate [Sps]
+
+rf:
+  freq: 1.72e+9              # TX/RX carrier [Hz]; avoid 3xMCR spur near 1.5 GHz
+  tx_gain: 15                # [dB]
+  rx_gain: 25                # [dB]
+
+frame:
+  num_tx_samps: 29700        # QPSK dibits per frame: 9 data symbols * 3300
+  num_rx_samps: 61264        # sc16 samples per frame: 14 symbols * 4376
+  dibits_per_word: 16        # dibits packed per 32-bit payload word
+
+stream:
+  spp_tx: 8192               # samples per packet, host -> ofdm_tx
+  spp_rx: 1650               # samples per packet, ofdm_rx -> host
+
+payload_hex: ofdm_tx_input.hex   # golden payload, relative to this file

@@ -1,5 +1,8 @@
 """Shared constants and bit helpers for the current SSR2 streaming OFDM image.
 
+All constants are loaded from ``ofdm_config.yaml`` (next to this file) at
+import time and exposed as module attributes.
+
 This module intentionally contains no graph construction or burst-mode test
 logic. ``txrx_replay_cycle.py`` is the authoritative hardware application.
 """
@@ -7,25 +10,30 @@ logic. ``txrx_replay_cycle.py`` is the authoritative hardware application.
 import os
 
 import numpy as np
-
-
-DEVICE_ARGS = (
-    "addr=192.168.60.243, mgmt_addr=10.157.161.243, "
-    "master_clock_rate=491.52e6, "
-    "num_recv_frames=4096, recv_frame_size=8000, recv_buff_size=50000000, "
-    "num_send_frames=4096, send_frame_size=8000, send_buff_size=50000000"
-)
-RATE = 491.52e6
+import yaml
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
-PAYLOAD_HEX = os.path.join(_HERE, "ofdm_tx_input.hex")
+CONFIG_YAML = os.path.join(_HERE, "ofdm_config.yaml")
+with open(CONFIG_YAML) as _f:
+    CONFIG = yaml.safe_load(_f)
 
-NUM_TX_SAMPS = 29700  # QPSK dibits per frame: 9 data symbols * 3300
-NUM_RX_SAMPS = 61264  # sc16 samples per frame: 14 symbols * 4376
-DIBITS_PER_WORD = 16
+DEVICE_ARGS = ", ".join(
+    f"{key}={value}" for key, value in CONFIG["device"]["args"].items()
+)
+RATE = float(CONFIG["device"]["rate"])
 
-SPP_TX = 8192
-SPP_RX = 1650
+FREQ = float(CONFIG["rf"]["freq"])
+TX_GAIN = CONFIG["rf"]["tx_gain"]
+RX_GAIN = CONFIG["rf"]["rx_gain"]
+
+PAYLOAD_HEX = os.path.join(_HERE, CONFIG["payload_hex"])
+
+NUM_TX_SAMPS = int(CONFIG["frame"]["num_tx_samps"])
+NUM_RX_SAMPS = int(CONFIG["frame"]["num_rx_samps"])
+DIBITS_PER_WORD = int(CONFIG["frame"]["dibits_per_word"])
+
+SPP_TX = int(CONFIG["stream"]["spp_tx"])
+SPP_RX = int(CONFIG["stream"]["spp_rx"])
 
 
 def load_dibits(path):

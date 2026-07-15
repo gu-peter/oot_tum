@@ -60,9 +60,11 @@ from rfnoc_oot_tum import OfdmTxSlBlockControl, OfdmRxSlBlockControl
 
 import ofdm_stream_utils as base
 
-FREQ = 1.72e9
-TX_GAIN = 15
-RX_GAIN = 25
+# RF constants come from ofdm_config.yaml; aliased here because
+# diag_replay_continuous.py imports them as tr.FREQ etc.
+FREQ = base.FREQ
+TX_GAIN = base.TX_GAIN
+RX_GAIN = base.RX_GAIN
 
 def arg(name, default=None, cast=str):
     for a in sys.argv:
