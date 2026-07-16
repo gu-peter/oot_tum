@@ -1,0 +1,676 @@
+Copyright 1986-2021 Xilinx, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2021.1_AR76780 (lin64) Build 3247384 Thu Jun 10 19:36:07 MDT 2021
+| Date         : Sun Jul 12 14:08:31 2026
+| Host         : newcom-upsilon running 64-bit Ubuntu 22.04.5 LTS
+| Command      : report_utilization -omit_locs -file /home/peter/git/oot_tum/rfnoc-oot_tum/build/build-x440_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0/build.rpt
+| Design       : x4xx
+| Device       : xczu28drffvg1517-2
+| Design State : Physopt postRoute
+------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. CLB Logic
+1.1 Summary of Registers by Type
+2. CLB Logic Distribution
+3. BLOCKRAM
+4. ARITHMETIC
+5. I/O
+6. CLOCK
+7. ADVANCED
+8. CONFIGURATION
+9. Primitives
+10. Black Boxes
+11. Instantiated Netlists
+
+1. CLB Logic
+------------
+
++----------------------------+--------+------------+-----------+-------+
+|          Site Type         |  Used  | Prohibited | Available | Util% |
++----------------------------+--------+------------+-----------+-------+
+| CLB LUTs                   | 266582 |          0 |    425280 | 62.68 |
+|   LUT as Logic             | 219255 |          0 |    425280 | 51.56 |
+|   LUT as Memory            |  47327 |          0 |    213600 | 22.16 |
+|     LUT as Distributed RAM |  17112 |            |           |       |
+|     LUT as Shift Register  |  30215 |            |           |       |
+| CLB Registers              | 419436 |          0 |    850560 | 49.31 |
+|   Register as Flip Flop    | 419435 |          0 |    850560 | 49.31 |
+|   Register as Latch        |      0 |          0 |    850560 |  0.00 |
+|   Register as AND/OR       |      1 |          0 |    850560 | <0.01 |
+| CARRY8                     |   5048 |          0 |     53160 |  9.50 |
+| F7 Muxes                   |   1473 |          0 |    212640 |  0.69 |
+| F8 Muxes                   |    129 |          0 |    106320 |  0.12 |
+| F9 Muxes                   |      0 |          0 |     53160 |  0.00 |
++----------------------------+--------+------------+-----------+-------+
+
+
+1.1 Summary of Registers by Type
+--------------------------------
+
++--------+--------------+-------------+--------------+
+|  Total | Clock Enable | Synchronous | Asynchronous |
++--------+--------------+-------------+--------------+
+| 1      |            _ |           - |            - |
+| 0      |            _ |           - |          Set |
+| 0      |            _ |           - |        Reset |
+| 0      |            _ |         Set |            - |
+| 0      |            _ |       Reset |            - |
+| 0      |          Yes |           - |            - |
+| 5849   |          Yes |           - |          Set |
+| 71258  |          Yes |           - |        Reset |
+| 7034   |          Yes |         Set |            - |
+| 335321 |          Yes |       Reset |            - |
++--------+--------------+-------------+--------------+
+
+
+2. CLB Logic Distribution
+-------------------------
+
++--------------------------------------------+--------+------------+-----------+-------+
+|                  Site Type                 |  Used  | Prohibited | Available | Util% |
++--------------------------------------------+--------+------------+-----------+-------+
+| CLB                                        |  52170 |          0 |     53160 | 98.14 |
+|   CLBL                                     |  25909 |            |           |       |
+|   CLBM                                     |  26261 |            |           |       |
+| LUT as Logic                               | 219255 |          0 |    425280 | 51.56 |
+|   using O5 output only                     |   4940 |            |           |       |
+|   using O6 output only                     | 135914 |            |           |       |
+|   using O5 and O6                          |  78401 |            |           |       |
+| LUT as Memory                              |  47327 |          0 |    213600 | 22.16 |
+|   LUT as Distributed RAM                   |  17112 |            |           |       |
+|     using O5 output only                   |      0 |            |           |       |
+|     using O6 output only                   |   1554 |            |           |       |
+|     using O5 and O6                        |  15558 |            |           |       |
+|   LUT as Shift Register                    |  30215 |            |           |       |
+|     using O5 output only                   |      1 |            |           |       |
+|     using O6 output only                   |  28514 |            |           |       |
+|     using O5 and O6                        |   1700 |            |           |       |
+| CLB Registers                              | 419436 |          0 |    850560 | 49.31 |
+|   Register driven from within the CLB      | 224467 |            |           |       |
+|   Register driven from outside the CLB     | 194969 |            |           |       |
+|     LUT in front of the register is unused | 118773 |            |           |       |
+|     LUT in front of the register is used   |  76196 |            |           |       |
+| Unique Control Sets                        |  12857 |          0 |    106320 | 12.09 |
++--------------------------------------------+--------+------------+-----------+-------+
+* * Note: Available Control Sets calculated as Slices * 2, Review the Control Sets Report for more information regarding control sets.
+
+
+3. BLOCKRAM
+-----------
+
++-------------------+-------+------------+-----------+-------+
+|     Site Type     |  Used | Prohibited | Available | Util% |
++-------------------+-------+------------+-----------+-------+
+| Block RAM Tile    | 468.5 |          0 |      1080 | 43.38 |
+|   RAMB36/FIFO*    |   428 |          0 |      1080 | 39.63 |
+|     RAMB36E2 only |   428 |            |           |       |
+|   RAMB18          |    81 |          0 |      2160 |  3.75 |
+|     RAMB18E2 only |    81 |            |           |       |
+| URAM              |    33 |          0 |        80 | 41.25 |
++-------------------+-------+------------+-----------+-------+
+* Note: Each Block RAM Tile only has one FIFO logic available and therefore can accommodate only one FIFO36E2 or one FIFO18E2. However, if a FIFO18E2 occupies a Block RAM Tile, that tile can still accommodate a RAMB18E2
+
+
+4. ARITHMETIC
+-------------
+
++----------------+------+------------+-----------+-------+
+|    Site Type   | Used | Prohibited | Available | Util% |
++----------------+------+------------+-----------+-------+
+| DSPs           |  313 |          0 |      4272 |  7.33 |
+|   DSP48E2 only |  313 |            |           |       |
++----------------+------+------------+-----------+-------+
+
+
+5. I/O
+------
+
++------------------+------+------------+-----------+-------+
+|     Site Type    | Used | Prohibited | Available | Util% |
++------------------+------+------------+-----------+-------+
+| Bonded IOB       |  228 |          0 |       347 | 65.71 |
+| HPIOB_M          |   88 |          0 |       138 | 63.77 |
+|   INPUT          |    5 |            |           |       |
+|   OUTPUT         |   24 |            |           |       |
+|   BIDIR          |   59 |            |           |       |
+| HPIOB_S          |   89 |          0 |       138 | 64.49 |
+|   INPUT          |    5 |            |           |       |
+|   OUTPUT         |   33 |            |           |       |
+|   BIDIR          |   51 |            |           |       |
+| HDIOB_M          |   22 |          0 |        24 | 91.67 |
+|   INPUT          |    1 |            |           |       |
+|   OUTPUT         |    2 |            |           |       |
+|   BIDIR          |   19 |            |           |       |
+| HDIOB_S          |   18 |          0 |        24 | 75.00 |
+|   INPUT          |    1 |            |           |       |
+|   OUTPUT         |    3 |            |           |       |
+|   BIDIR          |   14 |            |           |       |
+| HPIOB_SNGL       |   11 |          0 |        23 | 47.83 |
+|   INPUT          |    1 |            |           |       |
+|   OUTPUT         |    8 |            |           |       |
+|   BIDIR          |    2 |            |           |       |
+| HPIOBDIFFINBUF   |   12 |          0 |       192 |  6.25 |
+|   DIFFINBUF      |   12 |            |           |       |
+| HPIOBDIFFOUTBUF  |    0 |          0 |       192 |  0.00 |
+| HDIOBDIFFINBUF   |    0 |          0 |        72 |  0.00 |
+| BITSLICE_CONTROL |   20 |          0 |        64 | 31.25 |
+| BITSLICE_RX_TX   |  106 |          0 |      2496 |  4.25 |
+|   RXTX_BITSLICE  |  105 |            |           |       |
+|   OSERDES        |    1 |            |           |       |
+| BITSLICE_TX      |   20 |          0 |        64 | 31.25 |
+| RIU_OR           |   10 |          0 |        32 | 31.25 |
+| HS_ADC           |    0 |          4 |         4 |  0.00 |
+| HS_DAC           |    0 |          4 |         4 |  0.00 |
++------------------+------+------------+-----------+-------+
+
+
+6. CLOCK
+--------
+
++----------------------+------+------------+-----------+-------+
+|       Site Type      | Used | Prohibited | Available | Util% |
++----------------------+------+------------+-----------+-------+
+| GLOBAL CLOCK BUFFERs |   34 |          0 |       696 |  4.89 |
+|   BUFGCE             |   22 |          0 |       216 | 10.19 |
+|   BUFGCE_DIV         |    1 |          0 |        32 |  3.13 |
+|   BUFG_GT            |    8 |          0 |       312 |  2.56 |
+|   BUFG_PS            |    3 |          0 |        72 |  4.17 |
+|   BUFGCTRL*          |    0 |          0 |        64 |  0.00 |
+| PLL                  |    4 |          0 |        16 | 25.00 |
+|   DPLL (BUFGCE)      |    1 |          0 |         0 |  0.00 |
+| MMCM                 |    4 |          0 |         8 | 50.00 |
++----------------------+------+------------+-----------+-------+
+* Note: Each used BUFGCTRL counts as two GLOBAL CLOCK BUFFERs. This table does not include global clocking resources, only buffer cell usage. See the Clock Utilization Report (report_clock_utilization) for detailed accounting of global clocking resource availability.
+
+
+7. ADVANCED
+-----------
+
++-----------------+------+------------+-----------+--------+
+|    Site Type    | Used | Prohibited | Available |  Util% |
++-----------------+------+------------+-----------+--------+
+| CMACE4          |    0 |          0 |         2 |   0.00 |
+| FE              |    0 |          0 |         8 |   0.00 |
+| GTYE4_CHANNEL   |    4 |          0 |        16 |  25.00 |
+| GTYE4_COMMON    |    1 |          0 |         4 |  25.00 |
+| HSADC           |    4 |          0 |         4 | 100.00 |
+| HSDAC           |    2 |          0 |         4 |  50.00 |
+| ILKNE4          |    0 |          0 |         1 |   0.00 |
+| OBUFDS_GTE4     |    0 |          0 |         8 |   0.00 |
+| OBUFDS_GTE4_ADV |    0 |          0 |         8 |   0.00 |
+| PCIE40E4        |    0 |          0 |         2 |   0.00 |
+| PS8             |    1 |          0 |         1 | 100.00 |
+| SYSMONE4        |    0 |          0 |         1 |   0.00 |
++-----------------+------+------------+-----------+--------+
+
+
+8. CONFIGURATION
+----------------
+
++-------------+------+------------+-----------+--------+
+|  Site Type  | Used | Prohibited | Available |  Util% |
++-------------+------+------------+-----------+--------+
+| BSCANE2     |    1 |          0 |         4 |  25.00 |
+| DNA_PORTE2  |    1 |          0 |         1 | 100.00 |
+| EFUSE_USR   |    0 |          0 |         1 |   0.00 |
+| FRAME_ECCE4 |    0 |          0 |         1 |   0.00 |
+| ICAPE3      |    0 |          0 |         2 |   0.00 |
+| MASTER_JTAG |    0 |          0 |         1 |   0.00 |
+| STARTUPE3   |    0 |          0 |         1 |   0.00 |
++-------------+------+------------+-----------+--------+
+
+
+9. Primitives
+-------------
+
++------------------+--------+---------------------+
+|     Ref Name     |  Used  | Functional Category |
++------------------+--------+---------------------+
+| FDRE             | 335321 |            Register |
+| LUT3             | 110082 |                 CLB |
+| FDCE             |  71258 |            Register |
+| LUT6             |  60786 |                 CLB |
+| LUT5             |  43324 |                 CLB |
+| LUT4             |  41220 |                 CLB |
+| LUT2             |  32370 |                 CLB |
+| RAMD32           |  26852 |                 CLB |
+| SRLC32E          |  17602 |                 CLB |
+| SRL16E           |  14311 |                 CLB |
+| LUT1             |   9874 |                 CLB |
+| FDSE             |   7034 |            Register |
+| FDPE             |   5849 |            Register |
+| CARRY8           |   5048 |                 CLB |
+| RAMS32           |   4286 |                 CLB |
+| RAMD64E          |   1532 |                 CLB |
+| MUXF7            |   1473 |                 CLB |
+| RAMB36E2         |    428 |            BLOCKRAM |
+| DSP48E2          |    313 |          Arithmetic |
+| MUXF8            |    129 |                 CLB |
+| IBUFCTRL         |    117 |              Others |
+| RXTX_BITSLICE    |    105 |                 I/O |
+| INBUF            |    105 |                 I/O |
+| RAMB18E2         |     81 |            BLOCKRAM |
+| OBUF             |     74 |                 I/O |
+| OBUFT_DCIEN      |     72 |                 I/O |
+| OBUFT            |     69 |                 I/O |
+| URAM288          |     33 |            BLOCKRAM |
+| BUFGCE           |     22 |               Clock |
+| TX_BITSLICE_TRI  |     20 |                 I/O |
+| BITSLICE_CONTROL |     20 |                 I/O |
+| DIFFINBUF        |     12 |                 I/O |
+| INV              |     11 |                 CLB |
+| RIU_OR           |     10 |                 I/O |
+| HPIO_VREF        |      8 |                 I/O |
+| BUFG_GT_SYNC     |      8 |               Clock |
+| BUFG_GT          |      8 |               Clock |
+| PLLE4_ADV        |      4 |               Clock |
+| MMCME4_ADV       |      4 |               Clock |
+| HSADC            |      4 |            Advanced |
+| GTYE4_CHANNEL    |      4 |            Advanced |
+| BUFG_PS          |      3 |               Clock |
+| SRLC16E          |      2 |                 CLB |
+| HSDAC            |      2 |            Advanced |
+| USR_ACCESSE2     |      1 |              Others |
+| PS8              |      1 |            Advanced |
+| OSERDESE3        |      1 |                 I/O |
+| IBUFDS_GTE4      |      1 |                 I/O |
+| GTYE4_COMMON     |      1 |            Advanced |
+| DNA_PORTE2       |      1 |       Configuration |
+| BUFGCE_DIV       |      1 |               Clock |
+| BSCANE2          |      1 |       Configuration |
+| AND2B1L          |      1 |              Others |
++------------------+--------+---------------------+
+
+
+10. Black Boxes
+---------------
+
++----------+------+
+| Ref Name | Used |
++----------+------+
+
+
+11. Instantiated Netlists
+-------------------------
+
++----------------------+------+
+|       Ref Name       | Used |
++----------------------+------+
+| fifo_short_2clk      |  208 |
+| fifo_4k_2clk         |   12 |
+| xge_pcs_pma          |    4 |
+| ila_0                |    1 |
+| ddr4_64bits_x440_phy |    1 |
+| ddr4_64bits_x440     |    1 |
+| dbg_hub              |    1 |
++----------------------+------+
+
+
+Copyright 1986-2021 Xilinx, Inc. All Rights Reserved.
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version      : Vivado v.2021.1_AR76780 (lin64) Build 3247384 Thu Jun 10 19:36:07 MDT 2021
+| Date              : Sun Jul 12 14:08:46 2026
+| Host              : newcom-upsilon running 64-bit Ubuntu 22.04.5 LTS
+| Command           : report_timing_summary -no_detailed_paths -file /home/peter/git/oot_tum/rfnoc-oot_tum/build/build-x440_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0/build.rpt -append
+| Design            : x4xx
+| Device            : xczu28dr-ffvg1517
+| Speed File        : -2  PRODUCTION 1.29 12-02-2020
+| Temperature Grade : E
+------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Timing Summary Report
+
+------------------------------------------------------------------------------------------------
+| Timer Settings
+| --------------
+------------------------------------------------------------------------------------------------
+
+  Enable Multi Corner Analysis               :  Yes
+  Enable Pessimism Removal                   :  Yes
+  Pessimism Removal Resolution               :  Nearest Common Node
+  Enable Input Delay Default Clock           :  No
+  Enable Preset / Clear Arcs                 :  No
+  Disable Flight Delays                      :  No
+  Ignore I/O Paths                           :  No
+  Timing Early Launch at Borrowing Latches   :  No
+  Borrow Time for Max Delay Exceptions       :  Yes
+  Merge Timing Exceptions                    :  Yes
+
+  Corner  Analyze    Analyze    
+  Name    Max Paths  Min Paths  
+  ------  ---------  ---------  
+  Slow    Yes        Yes        
+  Fast    Yes        Yes        
+
+
+------------------------------------------------------------------------------------------------
+| Report Methodology
+| ------------------
+------------------------------------------------------------------------------------------------
+
+No report available as report_methodology has not been run prior. Run report_methodology on the current design for the summary of methodology violations.
+
+
+
+check_timing report
+
+Table of Contents
+-----------------
+1. checking no_clock (0)
+2. checking constant_clock (0)
+3. checking pulse_width_clock (0)
+4. checking unconstrained_internal_endpoints (0)
+5. checking no_input_delay (24)
+6. checking no_output_delay (25)
+7. checking multiple_clock (0)
+8. checking generated_clocks (0)
+9. checking loops (0)
+10. checking partial_input_delay (0)
+11. checking partial_output_delay (4)
+12. checking latch_loops (0)
+
+1. checking no_clock (0)
+------------------------
+ There are 0 register/latch pins with no clock.
+
+
+2. checking constant_clock (0)
+------------------------------
+ There are 0 register/latch pins with constant_clock.
+
+
+3. checking pulse_width_clock (0)
+---------------------------------
+ There are 0 register/latch pins which need pulse_width check
+
+
+4. checking unconstrained_internal_endpoints (0)
+------------------------------------------------
+ There are 0 pins that are not constrained for maximum delay.
+
+ There are 0 pins that are not constrained for maximum delay due to constant clock.
+
+
+5. checking no_input_delay (24)
+-------------------------------
+ There are 0 input ports with no input delay specified.
+
+ There are 24 input ports with no input delay but user has a false path constraint. (MEDIUM)
+
+
+6. checking no_output_delay (25)
+--------------------------------
+ There is 1 port with no output delay specified. (HIGH)
+
+ There are 24 ports with no output delay but user has a false path constraint (MEDIUM)
+
+ There are 0 ports with no output delay but with a timing clock defined on it or propagating through it
+
+
+7. checking multiple_clock (0)
+------------------------------
+ There are 0 register/latch pins with multiple clocks.
+
+
+8. checking generated_clocks (0)
+--------------------------------
+ There are 0 generated clocks that are not connected to a clock source.
+
+
+9. checking loops (0)
+---------------------
+ There are 0 combinational loops in the design.
+
+
+10. checking partial_input_delay (0)
+------------------------------------
+ There are 0 input ports with partial input delay specified.
+
+
+11. checking partial_output_delay (4)
+-------------------------------------
+ There are 4 ports with partial output delay specified. (HIGH)
+
+
+12. checking latch_loops (0)
+----------------------------
+ There are 0 combinational latch loops in the design through latch input
+
+
+
+------------------------------------------------------------------------------------------------
+| Design Timing Summary
+| ---------------------
+------------------------------------------------------------------------------------------------
+
+    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
+    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
+      0.005        0.000                      0              1262342        0.006        0.000                      0              1258536        0.039        0.000                       0                485922  
+
+
+All user specified timing constraints are met.
+
+
+------------------------------------------------------------------------------------------------
+| Clock Summary
+| -------------
+------------------------------------------------------------------------------------------------
+
+Clock                                                                                                Waveform(ns)           Period(ns)      Frequency(MHz)
+-----                                                                                                ------------           ----------      --------------
+Dram0SysClock                                                                                        {0.000 4.998}          9.996           100.040         
+  mmcm_clkout0_1                                                                                     {0.000 1.666}          3.332           300.120         
+    pll_clk[0]_1                                                                                     {0.000 0.208}          0.417           2400.960        
+      pll_clk[0]_1_DIV                                                                               {0.000 1.666}          3.332           300.120         
+    pll_clk[1]_1                                                                                     {0.000 0.208}          0.417           2400.960        
+      pll_clk[1]_1_DIV                                                                               {0.000 1.666}          3.332           300.120         
+    pll_clk[2]_1                                                                                     {0.000 0.208}          0.417           2400.960        
+      pll_clk[2]_1_DIV                                                                               {0.000 1.666}          3.332           300.120         
+  mmcm_clkout5_1                                                                                     {0.000 6.664}          13.328          75.030          
+  mmcm_clkout6_1                                                                                     {0.000 3.332}          6.664           150.060         
+Dram1SysClock                                                                                        {0.000 4.998}          9.996           100.040         
+RFADC0_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+RFADC0_CLK_dummy                                                                                     {0.000 7.812}          15.625          64.000          
+RFADC1_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+RFADC1_CLK_dummy                                                                                     {0.000 7.812}          15.625          64.000          
+RFADC2_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+RFADC2_CLK_dummy                                                                                     {0.000 7.812}          15.625          64.000          
+RFADC3_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+RFADC3_CLK_dummy                                                                                     {0.000 7.812}          15.625          64.000          
+RFDAC0_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+RFDAC1_CLK                                                                                           {0.000 7.812}          15.625          64.000          
+async_in_clk                                                                                         {0.000 25.000}         50.000          20.000          
+async_out_clk                                                                                        {0.000 25.000}         50.000          20.000          
+clk100                                                                                               {0.000 5.000}          10.000          100.000         
+clk166                                                                                               {0.000 3.000}          6.000           166.667         
+clk200                                                                                               {0.000 2.500}          5.000           200.000         
+  ce_clk                                                                                             {0.000 1.875}          3.750           266.667         
+    ce_250_clk_unbuf                                                                                 {0.000 2.000}          4.000           250.000         
+    ce_250_clk_unbuf_1                                                                               {0.000 2.000}          4.000           250.000         
+    ce_250_fb_unbuf                                                                                  {0.000 1.875}          3.750           266.667         
+    ce_250_fb_unbuf_1                                                                                {0.000 1.875}          3.750           266.667         
+clk40                                                                                                {0.000 12.500}         25.000          40.000          
+dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK  {0.000 25.000}         50.000          20.000          
+mgt_ref_0                                                                                            {0.000 3.200}          6.400           156.250         
+  qpll0clk_in[0]                                                                                     {0.000 0.097}          0.194           5156.250        
+    rxoutclk_out[0]                                                                                  {0.000 3.200}          6.400           156.250         
+    rxoutclk_out[0]_1                                                                                {0.000 3.200}          6.400           156.250         
+    rxoutclk_out[0]_2                                                                                {0.000 3.200}          6.400           156.250         
+    rxoutclk_out[0]_3                                                                                {0.000 3.200}          6.400           156.250         
+    txoutclk_out[0]                                                                                  {0.000 3.200}          6.400           156.250         
+    txoutclk_out[0]_1                                                                                {0.000 3.200}          6.400           156.250         
+    txoutclk_out[0]_2                                                                                {0.000 3.200}          6.400           156.250         
+    txoutclk_out[0]_3                                                                                {0.000 3.200}          6.400           156.250         
+    txoutclkpcs_out[0]                                                                               {0.000 3.103}          6.206           161.133         
+    txoutclkpcs_out[0]_1                                                                             {0.000 3.103}          6.206           161.133         
+    txoutclkpcs_out[0]_2                                                                             {0.000 3.103}          6.206           161.133         
+    txoutclkpcs_out[0]_3                                                                             {0.000 3.103}          6.206           161.133         
+  qpll0refclk_in[0]                                                                                  {0.000 3.200}          6.400           156.250         
+mgt_ref_1                                                                                            {0.000 5.000}          10.000          100.000         
+mgt_ref_2                                                                                            {0.000 5.200}          10.400          96.154          
+mgt_ref_3                                                                                            {0.000 3.200}          6.400           156.250         
+pll_ref_clk                                                                                          {0.000 7.812}          15.625          64.000          
+  clkfbout_x440_ps_rfdc_bd_data_clock_mmcm_0                                                         {0.000 7.812}          15.625          64.000          
+  pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                  {0.000 7.812}          15.625          64.000          
+  r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                      {0.000 7.812}          15.625          64.000          
+  r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                      {0.000 7.812}          15.625          64.000          
+ref_clk                                                                                              {0.000 20.000}         40.000          25.000          
+  clk5                                                                                               {0.000 40.000}         80.000          12.500          
+virtual_ref_clk                                                                                      {0.000 20.000}         40.000          25.000          
+
+
+------------------------------------------------------------------------------------------------
+| Intra Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+Clock                                                                                                    WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints     WPWS(ns)     TPWS(ns)  TPWS Failing Endpoints  TPWS Total Endpoints  
+-----                                                                                                    -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------     --------     --------  ----------------------  --------------------  
+Dram0SysClock                                                                                              8.162        0.000                      0                   23        0.053        0.000                      0                   23        1.999        0.000                       0                    19  
+  mmcm_clkout0_1                                                                                           0.290        0.000                      0                53541        0.010        0.000                      0                53541        0.500        0.000                       0                 23965  
+    pll_clk[0]_1                                                                                                                                                                                                                                       0.039        0.000                       0                     5  
+      pll_clk[0]_1_DIV                                                                                                                                                                                                                                 0.466        0.000                       0                    20  
+    pll_clk[1]_1                                                                                                                                                                                                                                       0.039        0.000                       0                     9  
+      pll_clk[1]_1_DIV                                                                                                                                                                                                                                 0.466        0.000                       0                    40  
+    pll_clk[2]_1                                                                                                                                                                                                                                       0.039        0.000                       0                     9  
+      pll_clk[2]_1_DIV                                                                                                                                                                                                                                 0.466        0.000                       0                    45  
+  mmcm_clkout5_1                                                                                           6.721        0.000                      0                 8566        0.011        0.000                      0                 8566        6.122        0.000                       0                  5315  
+  mmcm_clkout6_1                                                                                           2.090        0.000                      0                 5559        0.012        0.000                      0                 5119        1.109        0.000                       0                  1697  
+clk100                                                                                                     7.978        0.000                      0                 1532        0.013        0.000                      0                 1532        3.200        0.000                       0                   972  
+clk200                                                                                                     0.437        0.000                      0               379707        0.010        0.000                      0               379707        0.750        0.000                       0                164239  
+  ce_clk                                                                                                                                                                                                                                               0.562        0.000                       0                     4  
+    ce_250_clk_unbuf                                                                                       0.005        0.000                      0               209238        0.006        0.000                      0               209238        1.300        0.000                       0                 73953  
+    ce_250_clk_unbuf_1                                                                                     0.179        0.000                      0                60007        0.010        0.000                      0                60007        1.300        0.000                       0                 17666  
+    ce_250_fb_unbuf                                                                                                                                                                                                                                    2.460        0.000                       0                     3  
+    ce_250_fb_unbuf_1                                                                                                                                                                                                                                  2.460        0.000                       0                     3  
+clk40                                                                                                     13.173        0.000                      0               234667        0.010        0.000                      0               234667       10.225        0.000                       0                 82527  
+dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK       12.115        0.000                      0                  997        0.010        0.000                      0                  997       24.468        0.000                       0                   483  
+    rxoutclk_out[0]                                                                                        2.593        0.000                      0                 2992        0.010        0.000                      0                 2992        0.455        0.000                       0                  1297  
+    rxoutclk_out[0]_1                                                                                      2.400        0.000                      0                 2992        0.011        0.000                      0                 2992        0.455        0.000                       0                  1297  
+    rxoutclk_out[0]_2                                                                                      3.326        0.000                      0                 2992        0.017        0.000                      0                 2992        0.455        0.000                       0                  1297  
+    rxoutclk_out[0]_3                                                                                      3.091        0.000                      0                 2992        0.010        0.000                      0                 2992        0.455        0.000                       0                  1297  
+    txoutclk_out[0]                                                                                        2.145        0.000                      0                10783        0.011        0.000                      0                10783        0.593        0.000                       0                  4992  
+    txoutclk_out[0]_1                                                                                      1.994        0.000                      0                10793        0.010        0.000                      0                10793        0.601        0.000                       0                  5002  
+    txoutclk_out[0]_2                                                                                      1.357        0.000                      0                10781        0.010        0.000                      0                10781        0.601        0.000                       0                  4990  
+    txoutclk_out[0]_3                                                                                      1.819        0.000                      0                10782        0.010        0.000                      0                10782        0.601        0.000                       0                  4991  
+    txoutclkpcs_out[0]                                                                                     5.319        0.000                      0                   34        0.126        0.000                      0                   34        2.828        0.000                       0                    15  
+    txoutclkpcs_out[0]_1                                                                                   5.152        0.000                      0                   34        0.081        0.000                      0                   34        2.828        0.000                       0                    15  
+    txoutclkpcs_out[0]_2                                                                                   5.322        0.000                      0                   34        0.106        0.000                      0                   34        2.828        0.000                       0                    15  
+    txoutclkpcs_out[0]_3                                                                                   5.064        0.000                      0                   34        0.087        0.000                      0                   34        2.828        0.000                       0                    15  
+pll_ref_clk                                                                                                                                                                                                                                            3.125        0.000                       0                     1  
+  clkfbout_x440_ps_rfdc_bd_data_clock_mmcm_0                                                                                                                                                                                                          14.335        0.000                       0                     3  
+  pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        7.244        0.000                      0                 7614        0.010        0.000                      0                 7614        3.812        0.000                       0                  2624  
+  r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                            8.424        0.000                      0                83790        0.010        0.000                      0                83790        7.012        0.000                       0                 45049  
+  r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                            5.992        0.000                      0                79839        0.010        0.000                      0                79839        7.012        0.000                       0                 41886  
+ref_clk                                                                                                    7.997        0.000                      0                  208        0.051        0.000                      0                  208       16.000        0.000                       0                   156  
+  clk5                                                                                                    77.807        0.000                      0                    4        0.066        0.000                      0                    4       39.725        0.000                       0                     6  
+
+
+------------------------------------------------------------------------------------------------
+| Inter Clock Table
+| -----------------
+------------------------------------------------------------------------------------------------
+
+From Clock                                                                                           To Clock                                                                                                 WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
+----------                                                                                           --------                                                                                                 -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
+mmcm_clkout5_1                                                                                       mmcm_clkout0_1                                                                                             2.256        0.000                      0                   28                                                                        
+mmcm_clkout6_1                                                                                       mmcm_clkout0_1                                                                                             1.377        0.000                      0                  125                                                                        
+clk200                                                                                               mmcm_clkout0_1                                                                                             4.013        0.000                      0                   53                                                                        
+clk40                                                                                                mmcm_clkout0_1                                                                                            24.543        0.000                      0                   10                                                                        
+mmcm_clkout0_1                                                                                       pll_clk[0]_1_DIV                                                                                           0.787        0.000                      0                  176        0.549        0.000                      0                  176  
+mmcm_clkout0_1                                                                                       pll_clk[1]_1_DIV                                                                                           0.920        0.000                      0                  352        0.658        0.000                      0                  352  
+mmcm_clkout0_1                                                                                       pll_clk[2]_1_DIV                                                                                           0.585        0.000                      0                  384        0.673        0.000                      0                  384  
+mmcm_clkout0_1                                                                                       mmcm_clkout5_1                                                                                            11.285        0.000                      0                   10                                                                        
+dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK  mmcm_clkout5_1                                                                                            49.166        0.000                      0                    8                                                                        
+mmcm_clkout0_1                                                                                       mmcm_clkout6_1                                                                                             2.062        0.000                      0                   36        0.080        0.000                      0                    1  
+r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        async_out_clk                                                                                             48.381        0.000                      0                    1        0.195        0.000                      0                    1  
+ref_clk                                                                                              async_out_clk                                                                                             44.502        0.000                      0                    1        2.765        0.000                      0                    1  
+rxoutclk_out[0]                                                                                      clk100                                                                                                     5.827        0.000                      0                    1                                                                        
+rxoutclk_out[0]_1                                                                                    clk100                                                                                                     6.013        0.000                      0                    1                                                                        
+rxoutclk_out[0]_2                                                                                    clk100                                                                                                     6.030        0.000                      0                    1                                                                        
+rxoutclk_out[0]_3                                                                                    clk100                                                                                                     5.651        0.000                      0                    1                                                                        
+txoutclk_out[0]                                                                                      clk100                                                                                                     6.096        0.000                      0                    1                                                                        
+txoutclk_out[0]_1                                                                                    clk100                                                                                                     5.843        0.000                      0                    1                                                                        
+txoutclk_out[0]_2                                                                                    clk100                                                                                                     6.137        0.000                      0                    1                                                                        
+txoutclk_out[0]_3                                                                                    clk100                                                                                                     6.120        0.000                      0                    1                                                                        
+mmcm_clkout0_1                                                                                       clk200                                                                                                     2.553        0.000                      0                   53                                                                        
+ce_250_clk_unbuf                                                                                     clk200                                                                                                     2.710        0.000                      0                  209                                                                        
+ce_250_clk_unbuf_1                                                                                   clk200                                                                                                     3.324        0.000                      0                   61                                                                        
+clk40                                                                                                clk200                                                                                                    23.869        0.000                      0                  140                                                                        
+txoutclk_out[0]                                                                                      clk200                                                                                                     5.849        0.000                      0                   35                                                                        
+txoutclk_out[0]_1                                                                                    clk200                                                                                                     5.772        0.000                      0                   35                                                                        
+txoutclk_out[0]_2                                                                                    clk200                                                                                                     5.725        0.000                      0                   35                                                                        
+txoutclk_out[0]_3                                                                                    clk200                                                                                                     5.753        0.000                      0                   35                                                                        
+r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        clk200                                                                                                    14.854        0.000                      0                  260                                                                        
+r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        clk200                                                                                                    14.503        0.000                      0                  260                                                                        
+clk200                                                                                               ce_250_clk_unbuf                                                                                           4.401        0.000                      0                   69                                                                        
+clk200                                                                                               ce_250_clk_unbuf_1                                                                                         4.383        0.000                      0                   61                                                                        
+mmcm_clkout0_1                                                                                       clk40                                                                                                      2.296        0.000                      0                   10                                                                        
+clk200                                                                                               clk40                                                                                                      4.305        0.000                      0                  140                                                                        
+txoutclk_out[0]                                                                                      clk40                                                                                                      5.717        0.000                      0                   20                                                                        
+txoutclk_out[0]_1                                                                                    clk40                                                                                                      5.285        0.000                      0                   20                                                                        
+txoutclk_out[0]_2                                                                                    clk40                                                                                                      5.793        0.000                      0                   20                                                                        
+txoutclk_out[0]_3                                                                                    clk40                                                                                                      5.239        0.000                      0                   20                                                                        
+r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        clk40                                                                                                     15.224        0.000                      0                   42                                                                        
+r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        clk40                                                                                                     15.062        0.000                      0                   42                                                                        
+mmcm_clkout5_1                                                                                       dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK       12.825        0.000                      0                    8                                                                        
+txoutclk_out[0]                                                                                      rxoutclk_out[0]                                                                                            4.469        0.000                      0                  171                                                                        
+txoutclk_out[0]_1                                                                                    rxoutclk_out[0]_1                                                                                          4.548        0.000                      0                  171                                                                        
+txoutclk_out[0]_2                                                                                    rxoutclk_out[0]_2                                                                                          4.764        0.000                      0                  171                                                                        
+txoutclk_out[0]_3                                                                                    rxoutclk_out[0]_3                                                                                          3.949        0.000                      0                  171                                                                        
+clk200                                                                                               txoutclk_out[0]                                                                                            4.368        0.000                      0                   35                                                                        
+clk40                                                                                                txoutclk_out[0]                                                                                           24.463        0.000                      0                   20                                                                        
+rxoutclk_out[0]                                                                                      txoutclk_out[0]                                                                                            4.487        0.000                      0                  109                                                                        
+clk200                                                                                               txoutclk_out[0]_1                                                                                          4.149        0.000                      0                   35                                                                        
+clk40                                                                                                txoutclk_out[0]_1                                                                                         24.337        0.000                      0                   20                                                                        
+rxoutclk_out[0]_1                                                                                    txoutclk_out[0]_1                                                                                          4.117        0.000                      0                  109                                                                        
+clk200                                                                                               txoutclk_out[0]_2                                                                                          3.613        0.000                      0                   35                                                                        
+clk40                                                                                                txoutclk_out[0]_2                                                                                         24.491        0.000                      0                   20                                                                        
+rxoutclk_out[0]_2                                                                                    txoutclk_out[0]_2                                                                                          3.694        0.000                      0                  109                                                                        
+clk200                                                                                               txoutclk_out[0]_3                                                                                          4.440        0.000                      0                   35                                                                        
+clk40                                                                                                txoutclk_out[0]_3                                                                                         24.078        0.000                      0                   20                                                                        
+rxoutclk_out[0]_3                                                                                    txoutclk_out[0]_3                                                                                          4.166        0.000                      0                  109                                                                        
+pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                    pll_ref_clk                                                                                                1.860        0.000                      0                   32        0.638        0.000                      0                   32  
+pll_ref_clk                                                                                          pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                          3.864        0.000                      0                    6        1.276        0.000                      0                    6  
+r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                         11.573        0.000                      0                   24        0.217        0.000                      0                   24  
+ref_clk                                                                                              pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                          3.444        0.000                      0                    1        1.947        0.000                      0                    1  
+clk200                                                                                               r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                              3.878        0.000                      0                  260                                                                        
+clk40                                                                                                r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             24.582        0.000                      0                   48                                                                        
+pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                    r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             13.591        0.000                      0                    6        0.087        0.000                      0                    6  
+r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                              8.263        0.000                      0                 1075        0.049        0.000                      0                 1075  
+clk200                                                                                               r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                              3.958        0.000                      0                  260                                                                        
+clk40                                                                                                r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             24.364        0.000                      0                   48                                                                        
+pll_ref_clk_out_x440_ps_rfdc_bd_data_clock_mmcm_0                                                    r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             13.869        0.000                      0                    1        0.120        0.000                      0                    1  
+r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             11.825        0.000                      0                 2208        0.047        0.000                      0                 2208  
+clk5                                                                                                 ref_clk                                                                                                   29.479        0.000                      0                    2                                                                        
+clk40                                                                                                virtual_ref_clk                                                                                           24.955        0.000                      0                    1        1.143        0.000                      0                    1  
+ref_clk                                                                                              virtual_ref_clk                                                                                           27.735        0.000                      0                    1        1.836        0.000                      0                    1  
+
+
+------------------------------------------------------------------------------------------------
+| Other Path Groups Table
+| -----------------------
+------------------------------------------------------------------------------------------------
+
+Path Group                                                                                           From Clock                                                                                           To Clock                                                                                                 WNS(ns)      TNS(ns)  TNS Failing Endpoints  TNS Total Endpoints      WHS(ns)      THS(ns)  THS Failing Endpoints  THS Total Endpoints  
+----------                                                                                           ----------                                                                                           --------                                                                                                 -------      -------  ---------------------  -------------------      -------      -------  ---------------------  -------------------  
+**async_default**                                                                                    ce_250_clk_unbuf                                                                                     ce_250_clk_unbuf                                                                                           0.537        0.000                      0                40239        0.117        0.000                      0                40239  
+**async_default**                                                                                    ce_250_clk_unbuf_1                                                                                   ce_250_clk_unbuf_1                                                                                         2.063        0.000                      0                  325        0.102        0.000                      0                  325  
+**async_default**                                                                                    clk200                                                                                               clk200                                                                                                     0.215        0.000                      0                14439        0.058        0.000                      0                14439  
+**async_default**                                                                                    clk40                                                                                                clk40                                                                                                     19.533        0.000                      0                 3397        0.061        0.000                      0                 3397  
+**async_default**                                                                                    dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK  dbg_hub/inst/BSCANID.u_xsdbm_id/SWITCH_N_EXT_BSCAN.bscan_inst/SERIES7_BSCAN.bscan_inst/INTERNAL_TCK       47.154        0.000                      0                  100        0.105        0.000                      0                  100  
+**async_default**                                                                                    mmcm_clkout0_1                                                                                       mmcm_clkout0_1                                                                                             1.343        0.000                      0                  935        0.062        0.000                      0                  935  
+**async_default**                                                                                    mmcm_clkout5_1                                                                                       mmcm_clkout5_1                                                                                            10.605        0.000                      0                  111        0.123        0.000                      0                  111  
+**async_default**                                                                                    r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        r0_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             11.887        0.000                      0                 4451        0.077        0.000                      0                 4451  
+**async_default**                                                                                    r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                        r1_rfdc_clk_x440_ps_rfdc_bd_data_clock_mmcm_0                                                             12.455        0.000                      0                 4415        0.069        0.000                      0                 4415  
+**async_default**                                                                                    ref_clk                                                                                              ref_clk                                                                                                   36.540        0.000                      0                    1        1.794        0.000                      0                    1  
+**async_default**                                                                                    txoutclk_out[0]                                                                                      txoutclk_out[0]                                                                                            2.186        0.000                      0                 1753        0.110        0.000                      0                 1753  
+**async_default**                                                                                    txoutclk_out[0]_1                                                                                    txoutclk_out[0]_1                                                                                          2.488        0.000                      0                 1753        0.111        0.000                      0                 1753  
+**async_default**                                                                                    txoutclk_out[0]_2                                                                                    txoutclk_out[0]_2                                                                                          1.362        0.000                      0                 1753        0.101        0.000                      0                 1753  
+**async_default**                                                                                    txoutclk_out[0]_3                                                                                    txoutclk_out[0]_3                                                                                          3.163        0.000                      0                 1753        0.110        0.000                      0                 1753  
+
+
