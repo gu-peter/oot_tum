@@ -18,7 +18,7 @@ device:
   rate: 491.52e+6            # radio sample rate [Sps]
 
 rf:
-  freq: 1.72e+9              # TX/RX carrier [Hz]; avoid 3xMCR spur near 1.5 GHz
+  freq: 0.5e+9              # TX/RX carrier [Hz]; avoid 3xMCR spur near 1.5 GHz
   tx_gain: 15                # [dB]
   rx_gain: 25                # [dB]
 
@@ -32,3 +32,48 @@ stream:
   spp_rx: 1650               # samples per packet, ofdm_rx -> host
 
 payload_hex: ofdm_tx_input.hex   # golden payload, relative to this file
+
+mmwave:
+  enable: true              # true = bring up the TMYTEK mmWave frontends below
+  # TLKCore working root (relative to this file). BBox beamforming needs its
+  # calibration table ({SN}_{freq}GHz.csv) and antenna table (AAKIT_*.csv)
+  # inside <working_root>/files/.
+  working_root: .
+  # Every module listed here is activated when enable is true. type selects
+  # the bring-up path (UDBox = up/down converter, BBox = beamformer antenna).
+  # dev_type (TLKCore TMYDevType integer) enables direct connect when the LAN
+  # broadcast scan does not find the module: 15 = UDBox 5G, 7 = BBox Lite
+  # 28 GHz, 9 = BBox One 28 GHz.
+  devices:
+    - type: UDBox
+      ip: 10.162.93.57
+      # the unit at this IP reports SN UD-BD23310037-24 (not UD-BD22470042-24)
+      sn: UD-BD23310037-24
+      dev_type: 15
+    - type: BBox
+      ip: 10.162.93.61
+      sn: D2310E014-28
+      dev_type: 9
+  udbox:
+    # Frequency plan in kHz (TLKCore convention), RF = LO + IF.
+    # IF defaults to rf.freq above (Hz -> kHz) and LO to RF - IF, so they
+    # track rf.freq automatically; uncomment to pin either one explicitly.
+    rf: 28000000             # 28 GHz over the air
+    bw: 800000               # 400 MHz signal bandwidth (harmonic check)
+    channels: [1]            # UD channels to switch on (1 and/or 2)
+  bbox:
+    rf_mode: TX              # TX or RX
+    freq: 28.0               # operating freq [GHz]; needs a calibration table
+    aakit: 4x4               # substring of the AAKit table name to select;
+                             # falls back to PhiA mode (no beam steering)
+    beam:                    # initial beam; db null = max gain from cali table
+      db: null
+      theta: 0
+      phi: 0
+    fbs:
+      enable: false          # program the beam book + Fast Beam Steering mode
+      # csv: CustomBatchBeams.csv   # optional TMYBeamConfig batch import,
+                                    # relative to working_root; overrides beams
+      beams:                 # beam book entries (db null = max gain)
+        - {id: 1, db: null, theta: 0, phi: 0}
+        - {id: 2, db: null, theta: 45, phi: 0}

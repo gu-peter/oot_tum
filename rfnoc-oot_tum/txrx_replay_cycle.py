@@ -28,6 +28,7 @@ compatibility, --bursts now means the number of replay-buffer cycles to score;
 --frames fixes the number of OFDM frames in one replay-buffer cycle.
 """
 
+import atexit
 import os
 import queue
 import sys
@@ -59,6 +60,7 @@ import uhd
 from rfnoc_oot_tum import OfdmTxSlBlockControl, OfdmRxSlBlockControl
 
 import ofdm_stream_utils as base
+import mmwave_control
 
 # RF constants come from ofdm_config.yaml; aliased here because
 # diag_replay_continuous.py imports them as tr.FREQ etc.
@@ -141,6 +143,18 @@ def main():
           f"({wave_samps / base.RATE * 1e6:.1f} us); continuous TX and RX")
     if any(a.startswith("--period-us=") for a in sys.argv):
         print("NOTE: --period-us is ignored in continuous streaming mode")
+
+    # Optional TMYTEK mmWave frontend (UDBox up/down converter + BBox
+    # beamformer). Controlled by mmwave.enable in ofdm_config.yaml; every
+    # module listed under mmwave.devices is activated before the RF chain
+    # starts. Settings persist in the modules, so releasing them at exit is
+    # enough -- no per-cycle interaction is needed.
+    mmwave = mmwave_control.connect_mmwave_frontends(
+        base.CONFIG.get("mmwave"), os.path.dirname(base.CONFIG_YAML), FREQ)
+    if mmwave is not None:
+        atexit.register(mmwave.shutdown)
+        print(f"mmWave frontend active: {len(mmwave.active)} module(s) "
+              f"configured (IF {FREQ/1e9:.3f} GHz)")
 
     graph = uhd.rfnoc.RfnocGraph(base.DEVICE_ARGS)
     sa = uhd.usrp.StreamArgs("sc16", "sc16")
