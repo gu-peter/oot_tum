@@ -5,11 +5,4 @@
 #
 
 # Add one line for every image core here:
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_200_rfnoc_image_core_custom_ofdm.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_200_rfnoc_image_core_custom_ofdm_rx.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_200_rfnoc_image_core_custom_ofdm_txrx.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_400_rfnoc_image_core_custom_ofdm_rx.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_400_rfnoc_image_core_custom_ofdm_tx_replay.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_400_rfnoc_image_core_custom_ofdm_tx_replay_path.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_400_rfnoc_image_core_custom_ofdm_txrx.yml)
-RFNOC_REGISTER_IMAGE_CORE(SRC x440_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0.yml)
+RFNOC_REGISTER_IMAGE_CORE(SRC x410_X4_400_rfnoc_image_core_custom_ofdm_txrx_a0.yml)

@@ -1,0 +1,112 @@
+# General parameters
+# -----------------------------------------
+schema: rfnoc_imagebuilder_args          # Identifier for the schema used to validate this file
+copyright: >-                            # Copyright information used in file headers
+  Copyright 2023 Ettus Research, a National Instruments Brand
+license: >-                              # License information used in file headers
+  SPDX-License-Identifier: LGPL-3.0-or-later
+version: '1.0'                           # File version
+chdr_width: 128                          # Bit width of the CHDR bus for this image
+device: 'x410'                           # USRP type
+image_core_name: 'usrp_x410_fpga_X4_400_ofdm_txrx_a0' # Name to use for the RFNoC Image Core files
+default_target: 'X410'                   # Default make target
+inherit:
+  - 'yaml_include/x410_radio_base.yml'
+  - 'yaml_include/x4xx_x4_base.yml'
+
+# Combined TX+RX image for the 4096-point OFDM system on ONE channel (RF A:0),
+# matching the physical cable A:0 TX/RX0 -> A:0 RX1. Full 491.52 MSps master
+# clock rate; both OFDM cores run their data paths at 250 MHz.
+#
+# TX: host payload dibits -> ofdm_tx (modulates at up to 250 MSps) ->
+#     replay0 (DRAM record) -> radio0 TX at 491.52 MSps on playback.
+#     The DRAM stage decouples the slow modulator from the fast radio --
+#     record the waveform once, then play it gap-free at full rate.
+# RX: radio0 RX -> ofdm_rx (burst-mode, deep FIFO) -> host payload.
+#
+# Only RF A:0 is used. The other radio channels (A:1, B:0, B:1) are left
+# unconnected -- the inherited x410_radio_base still instantiates radio0/radio1
+# (ctrlport/clock/timebase), so imagebuilder just warns about and ties off the
+# unused radio data ports.
+parameters:
+  RF_BW: 400
+  ENABLE_DRAM: True
+  NUM_DRAM_BANKS: 1
+  NUM_DRAM_CHANS: 1
+  DRAM_WIDTH: 128
+
+# Stream endpoints. ep0 carries the TX payload upload (tiny: 7.4 KB/frame)
+# and the RX payload downstream (~119 KB/frame). It is the only endpoint the
+# OFDM link needs.
+stream_endpoints:
+  ep0:                                  # OFDM payload: host -> ofdm_tx, ofdm_rx -> host
+    ctrl: True                          # Endpoint passes control traffic
+    data: True                          # Endpoint passes data traffic
+    buff_size_bytes: 262144
+
+# A list of all NoC blocks in design
+# ----------------------------------
+noc_blocks:
+  radio0:
+    block_desc: 'radio.yml'
+    parameters:
+      NUM_PORTS: 2
+  radio1:
+    block_desc: 'radio.yml'
+    parameters:
+      NUM_PORTS: 2
+  replay0:
+    block_desc: 'replay.yml'
+    parameters:
+      NUM_PORTS: 1
+      MEM_DATA_W: 128
+      MEM_ADDR_W: 32
+  ofdm_tx_sl0:
+    block_desc: 'ofdm_tx_sl.yml'
+    parameters:
+      # X410 is the -1 speed grade; the RX equalizer path cannot close at
+      # 250 MHz here (it did on X440 -2 with only 5 ps slack). Drop ce_250 to
+      # 190.48 MHz (VCO 1000 / 5.25) for adequate margin. TX is decoupled from
+      # the radio via DRAM replay, so its slower modulation rate is harmless.
+      CE_250_DIVIDE_X100: 525
+  ofdm_rx_sl0:
+    block_desc: 'ofdm_rx_sl.yml'
+    parameters:
+      # Match ofdm_tx_sl0: 190.48 MHz data-path clock for -1 timing closure.
+      # RX burst duty cycle becomes 190.48/491.52 = 38.7% (was 50.9% at 250).
+      CE_250_DIVIDE_X100: 525
+
+# A list of all static connections in design
+# ------------------------------------------
+# Format: A list of connection maps (list of key-value pairs) with the following keys
+#   - srcblk  = Source block to connect
+#   - srcport = Port on the source block to connect
+#   - dstblk  = Destination block to connect
+#   - dstport = Port on the destination block to connect
+connections:
+  # TX chain (RF A:0): host payload -> modulator -> DRAM record/play -> radio
+  - { srcblk: ep0,         srcport: out0,    dstblk: ofdm_tx_sl0, dstport: txPayload }
+  - { srcblk: ofdm_tx_sl0, srcport: txData,  dstblk: replay0,     dstport: in_0      }
+  - { srcblk: replay0,     srcport: out_0,   dstblk: radio0,      dstport: in_0      }
+  # RX chain (RF A:0): radio -> OFDM receiver -> host payload
+  - { srcblk: radio0,      srcport: out_0,   dstblk: ofdm_rx_sl0, dstport: in_0      }
+  - { srcblk: ofdm_rx_sl0, srcport: out_0,   dstblk: ep0,         dstport: in0       }
+  # Replay DRAM interface
+  - { srcblk: replay0,     srcport: axi_ram, dstblk: _device_,    dstport: dram0     }
+  #
+  # BSP Connections (radio connections are in x410_radio_base.yml). radio0.in_1/
+  # out_1 and all of radio1's data ports are intentionally left unconnected.
+
+# A list of all clock domain connections in design
+# ------------------------------------------------
+# Format: A list of connection maps (list of key-value pairs) with the following keys
+#   - srcblk  = Source block to connect (Always "_device_")
+#   - srcport = Clock domain on the source block to connect
+#   - dstblk  = Destination block to connect
+#   - dstport = Clock domain on the destination block to connect
+clk_domains:
+  - { srcblk: _device_, srcport: radio, dstblk: radio0,      dstport: radio }
+  - { srcblk: _device_, srcport: radio, dstblk: radio1,      dstport: radio }
+  - { srcblk: _device_, srcport: dram,  dstblk: replay0,     dstport: mem   }
+  - { srcblk: _device_, srcport: ce,    dstblk: ofdm_tx_sl0, dstport: ce    }
+  - { srcblk: _device_, srcport: ce,    dstblk: ofdm_rx_sl0, dstport: ce    }
