@@ -6,8 +6,8 @@
 device:
   # Joined into the UHD device-args string as "key=value, key=value, ...".
   args:
-    addr: 192.168.60.243
-    mgmt_addr: 10.157.161.243
+    addr: 192.168.50.242
+    mgmt_addr: 10.162.93.242
     master_clock_rate: 491.52e6
     num_recv_frames: 4096
     recv_frame_size: 8000
@@ -34,7 +34,7 @@ stream:
 payload_hex: ofdm_tx_input.hex   # golden payload, relative to this file
 
 mmwave:
-  enable: true              # true = bring up the TMYTEK mmWave frontends below
+  enable: false              # true = bring up the TMYTEK mmWave frontends below
   # TLKCore working root (relative to this file). BBox beamforming needs its
   # calibration table ({SN}_{freq}GHz.csv) and antenna table (AAKIT_*.csv)
   # inside <working_root>/files/.
