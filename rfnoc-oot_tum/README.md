@@ -99,6 +99,60 @@ latency is roughly 249 µs, while steady-state throughput remains one frame per
 Radio register `0x1000 = 1` enables internal digital loopback and bypasses the
 DAC, RF cable, and ADC.
 
+## UHD 4.9 Installation Guide (Local Build)
+ 
+Follow these steps to build and install the USRP Hardware Driver (UHD) version 4.9 from source, including the Python API bindings.
+ 
+---
+ 
+### Prerequisites / Cleanup
+ 
+If an older or newer version of UHD (e.g., UHD 4.10) is already installed via APT, remove it first to avoid library conflicts:
+ 
+```bash
+sudo apt remove python3-uhd libuhd4.10.0
+```
+ 
+### 1. Clone the official UHD repository
+```bash
+git clone [https://github.com/EttusResearch/uhd](https://github.com/EttusResearch/uhd)
+cd uhd
+ 
+# Checkout version v4.9.0.0
+git checkout v4.9.0.0
+ 
+# Create and enter the build directory
+cd host
+mkdir build
+cd build/
+ 
+# Configure CMake with the Python API enabled
+cmake -DENABLE_PYTHON_API=ON ..
+ 
+# Compile using all available CPU cores
+make -j$(nproc)
+ 
+# Install globally and update dynamic linker bindings
+sudo make install
+sudo ldconfig
+```
+ 
+### 2. Configure Python Path
+ 
+To allow Python to locate the UHD library, add the site-packages directory to your PYTHONPATH.
+ 
+```bash
+# Temporary (Current Terminal Session Only)
+export PYTHONPATH=/usr/local/lib/python3.10/site-packages:$PYTHONPATH
+ 
+# Permanent (Applies to all future sessions)
+# Append the path to your ~/.bashrc file
+echo 'export PYTHONPATH=/usr/local/lib/python3.10/site-packages:$PYTHONPATH' >> ~/.bashrc
+ 
+# Reload bash configuration
+source ~/.bashrc
+``` 
+
 ## Run
 
 From this directory:
