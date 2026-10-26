@@ -6,8 +6,8 @@
 device:
   # Joined into the UHD device-args string as "key=value, key=value, ...".
   args:
-    addr: 192.168.50.242
-    mgmt_addr: 10.162.93.242
+    addr: 192.168.60.243
+    mgmt_addr: 10.157.161.243
     master_clock_rate: 491.52e6
     num_recv_frames: 4096
     recv_frame_size: 8000

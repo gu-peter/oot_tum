@@ -173,7 +173,6 @@ tmp_samples/*
 .qodo
 figures
 calibration
-data*
 tmytek/
 files
 *.log
